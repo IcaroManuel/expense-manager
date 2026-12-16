@@ -2,6 +2,23 @@ import { expect, month, test, year } from './fixture';
 
 test.use({ serviceWorkers: 'block' });
 
+test('início abre a fatura e análises ordenam as despesas por valor', async ({ api, page }) => {
+  await api.signIn('/inicio');
+  await expect(page.getByTestId('home-root')).toContainText('Saldo previsto');
+  await page.locator('#faturas a').first().click();
+  await expect(page).toHaveURL(url => url.pathname === '/dashboard' &&
+    url.searchParams.get('year') === String(year) && url.searchParams.get('month') === String(month));
+  await expect(page.getByTestId('summary-balance')).toContainText('2.274,89');
+  await expect(page.getByRole('heading', { name: 'Fatura mensal' })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Valor das despesas pagas' })).toHaveAttribute('aria-valuenow', '89');
+  await page.getByRole('button', { name: 'Saídas', exact: true }).click();
+  await expect(page.getByTestId('expense-item-expense')).toBeVisible();
+  await page.getByTestId('nav-link-analytics').click();
+  await page.getByRole('heading', { name: 'Despesas por categoria' }).scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('spending-category-list').locator('li > div:first-child > span:nth-child(2)'))
+    .toHaveText(['Moradia', 'Alimentação']);
+});
+
 test('cadastro, sessão e logout', async ({ api, page }) => {
   await page.goto('/');
   await expect(page.getByTestId('login-page')).toBeVisible();
@@ -14,9 +31,10 @@ test('cadastro, sessão e logout', async ({ api, page }) => {
   await expect(page.getByRole('alert')).toContainText('As senhas não coincidem.');
   await page.getByLabel('Confirmar senha').fill('senha1234');
   await page.getByRole('button', { name: 'Criar conta' }).click();
-  await expect(page.getByTestId('dashboard-root')).toBeVisible();
+  await expect(page.getByTestId('home-root')).toBeVisible();
   expect(api.calls.find(call => call.url.pathname.endsWith('/register'))?.body?.email).toBe('pessoa@example.com');
-  await page.getByRole('button', { name: 'Ativar modo escuro' }).click();
+  await page.getByTestId('nav-link-more').click();
+  await page.getByRole('button', { name: 'Escuro', exact: true }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByTestId('logout-btn').click();
   await expect(page.getByTestId('login-page')).toBeVisible();
@@ -29,18 +47,17 @@ test('proteção de rota, login e retorno de autenticação', async ({ api, page
   await page.getByLabel('Email').fill('pessoa@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha1234');
   await page.getByRole('button', { name: 'Entrar' }).last().click();
-  await expect(page.getByTestId('dashboard-root')).toBeVisible();
+  await expect(page.getByTestId('home-root')).toBeVisible();
   await page.goto('/auth-callback#session_id=fixture');
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   expect(api.calls.find(call => call.url.pathname.endsWith('/session'))?.body).toEqual({ session_id: 'fixture' });
 });
 
 test('categoria abre select sobre o dialog, fecha e edita pelo menu', async ({ api, page }) => {
   await api.signIn();
-  await page.getByTestId('nav-trigger').click();
   await page.getByTestId('nav-link-categories').click();
   await expect(page.getByRole('heading', { name: 'Categorias', exact: true, level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: 'Adicionar' }).click();
+  await page.getByRole('button', { name: 'Adicionar categoria' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nova categoria' });
   const select = dialog.getByLabel('Tipo', { exact: true });
   await expect(dialog).toBeVisible();
@@ -54,13 +71,17 @@ test('categoria abre select sobre o dialog, fecha e edita pelo menu', async ({ a
   await dialog.getByLabel('Nome', { exact: true }).fill('Freelance');
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Entradas', exact: true }).click();
+  await page.getByRole('searchbox').fill('freel');
   await expect(page.getByText('Freelance', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Opções da categoria Freelance' }).click();
   await page.getByRole('menuitem', { name: 'Editar nome' }).click();
   await page.getByRole('dialog').getByLabel('Nome', { exact: true }).fill('Projeto');
   await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('searchbox').fill('');
   await page.getByRole('button', { name: 'Opções da categoria Projeto' }).click();
   await page.getByRole('menuitem', { name: 'Remover', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remover', exact: true }).click();
   await expect(page.getByText('Projeto', { exact: true })).toHaveCount(0);
 });
 
@@ -76,13 +97,20 @@ test('entrada recorrente preserva o payload, o valor em centavos e o escopo de r
   expect(api.calls.find(call => call.method === 'POST' && call.url.pathname.endsWith('/billings'))?.body)
     .toMatchObject({ value: 1234.56, categoryId: 'salary', year, month, recurring: true });
   await page.getByTestId('billing-delete-new-billings').click();
-  await page.getByTestId('billing-delete-all-new-billings').click();
+  await page.getByRole('menuitem', { name: 'Editar' }).click();
+  await page.getByTestId('billing-value-input').fill('1.234,57');
+  await page.getByTestId('billing-submit-btn').click();
+  await expect(page.getByTestId('billing-item-new-billings')).toContainText('1.234,57');
+  await page.getByTestId('billing-delete-new-billings').click();
+  await page.getByRole('menuitem', { name: 'Excluir' }).click();
+  await page.getByRole('button', { name: 'Todos os meses' }).click();
   await expect(page.getByTestId('billing-item-new-billings')).toHaveCount(0);
   expect(api.calls.find(call => call.method === 'DELETE')?.url.searchParams.get('scope')).toBe('all');
 });
 
 test('despesa usa data, período final, edição e troca de status', async ({ api, page }) => {
   await api.signIn();
+  await page.getByRole('button', { name: 'Saídas', exact: true }).click();
   await page.getByTestId('add-expense-btn').click();
   await page.getByTestId('expense-type-select').click();
   await page.getByRole('option', { name: 'Alimentação' }).click();
@@ -109,7 +137,8 @@ test('despesa usa data, período final, edição e troca de status', async ({ ap
   await expect(page.getByTestId('expense-toggle-status-new-expenses')).toHaveAttribute('aria-label', /Paga/);
   await page.getByTestId('expense-delete-new-expenses').click();
   await expect(page.getByRole('menuitem', { name: 'Editar' })).toHaveCount(0);
-  await page.getByRole('menuitem', { name: 'Remover deste mês' }).click();
+  await page.getByRole('menuitem', { name: 'Excluir' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remover', exact: true }).click();
   await expect(page.getByTestId('expense-item-new-expenses')).toHaveCount(0);
 });
 
@@ -118,16 +147,21 @@ test('escolhe período seguinte quando todas as saídas estão pagas e troca ano
   await api.signIn();
   const nextDate = new Date(year, month, 1);
   const next = nextDate.getFullYear() + '-' + String(nextDate.getMonth() + 1).padStart(2, '0');
+  await expect.poll(() => api.calls.filter(call => call.url.pathname.endsWith('/billings')).length).toBeGreaterThan(0);
   const matchingCall = api.calls.find(call => call.url.pathname.endsWith('/billings'));
   expect(matchingCall?.url.searchParams.get('year') + '-' + matchingCall?.url.searchParams.get('month')?.padStart(2, '0')).toBe(next);
   await page.getByTestId('month-prev-btn').click();
+  await expect(page.getByTestId('summary-balance')).toBeVisible();
+  await page.getByRole('button', { name: 'Saídas', exact: true }).click();
   await expect(page.getByTestId('expense-item-expense')).toBeVisible();
-  await page.getByTestId('nav-trigger').click();
   await page.getByTestId('nav-link-analytics').click();
-  await expect(page.getByRole('heading', { name: 'Visão anual' })).toBeVisible();
-  await page.getByRole('heading', { name: 'Gastos × Saldo mês a mês' }).scrollIntoViewIfNeeded();
-  await expect(page.locator('app-annual-chart .apexcharts-svg')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Análises', exact: true })).toBeVisible();
+  await page.getByRole('heading', { name: 'Resultado financeiro' }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('application', { name: /area chart/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Trimestral' }).click();
+  await expect(page.getByLabel('Trimestre das análises')).toBeVisible();
+  await page.getByRole('button', { name: 'Anual' }).click();
   await page.locator('#analytics-year').click();
   await page.getByRole('option', { name: String(year - 1) }).click();
-  await expect(page.getByText('Nenhum dado encontrado para ' + (year - 1) + '.')).toBeVisible();
+  await expect(page.getByText('Nenhuma movimentação encontrada para este período.')).toBeVisible();
 });

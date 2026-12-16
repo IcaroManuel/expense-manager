@@ -5,7 +5,7 @@
   "outputDirectory": "dist/browser",
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
-    { "source": "/(login|auth-callback|dashboard|categories|analytics)", "destination": "/index.html" }
+    { "source": "/(login|auth-callback|dashboard|inicio|categories|analytics|mais)", "destination": "/index.html" }
   ],
   "headers": [
     { "source": "/(ngsw.json|ngsw-worker.js|manifest.webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }

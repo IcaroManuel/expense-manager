@@ -13,8 +13,11 @@ describe('tela de categorias', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.textContent).toContain('Salário');
     expect(root.textContent).toContain('Nenhuma categoria de saída criada.');
+    const incomeTab = Array.from(root.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Entradas');
+    incomeTab?.click();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Salário');
     expect(root.textContent).not.toContain('Nenhuma categoria de entrada criada.');
   });
 });

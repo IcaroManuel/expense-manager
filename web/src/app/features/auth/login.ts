@@ -55,7 +55,7 @@ export class Login {
     this.loading.set(true);
     try {
       await this.session.authenticate(mode, email.trim(), password, name.trim());
-      await this.router.navigateByUrl('/dashboard', { replaceUrl: true });
+      await this.router.navigateByUrl('/inicio', { replaceUrl: true });
     } catch (error) {
       this.error.set(errorMessage(error, 'Erro ao autenticar. Verifique seus dados.'));
     } finally {

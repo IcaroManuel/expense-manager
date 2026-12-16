@@ -1,0 +1,30 @@
+<app-dialog [open]="true" [busy]="submitting()" (dismissed)="launches.close()" title="Nova categoria"
+  description="Escolha o nome, o tipo e o ícone da categoria.">
+  <form [formGroup]="form" (ngSubmit)="create()" class="space-y-4">
+    <div class="space-y-2">
+      <label class="app-label" for="category-name">Nome</label>
+      <input id="category-name" class="app-input" formControlName="name" placeholder="Ex: Salário fixo" />
+    </div>
+    <div class="space-y-2">
+      <label class="app-label" for="category-type">Tipo</label>
+      <app-select idForTrigger="category-type" [control]="form.controls.type" [options]="types" />
+    </div>
+    <div class="space-y-2">
+      <span class="app-label">Ícone</span>
+      <div class="grid grid-cols-4 gap-2">
+        @for (icon of icons; track icon.name) {
+          @let selected = form.controls.icon.value === icon.name;
+          <button type="button" (click)="form.controls.icon.setValue(icon.name)" [title]="icon.label" [attr.aria-label]="icon.label"
+            [attr.aria-pressed]="selected" class="app-icon-btn w-full border"
+            [class]="selected ? 'border-primary bg-primary-light text-information' : 'border-border'">
+            <ng-icon [name]="icon.icon" size="19" />
+          </button>
+        }
+      </div>
+    </div>
+    <div class="app-dialog-footer">
+      <button type="button" (click)="launches.close()" [disabled]="submitting()" class="app-cancel">Cancelar</button>
+      <button type="submit" [disabled]="submitting()" class="app-save">{{ submitting() ? 'Salvando...' : 'Salvar' }}</button>
+    </div>
+  </form>
+</app-dialog>

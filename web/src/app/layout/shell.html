@@ -1,51 +1,12 @@
-<div class="min-h-screen bg-[#F9F8F6] dark:bg-[#0f0f0f] text-[#1C1C19] dark:text-[#f0f0f0]">
-  <header class="sticky top-0 z-40 bg-white/85 dark:bg-[#1a1a1a]/85 backdrop-blur-xl border-b border-[#EAE7E1] dark:border-[#333]">
-    <div class="mx-auto px-3 sm:px-6 lg:px-8 min-h-16 flex items-center justify-between gap-2 py-2">
-      <div class="flex min-w-0 items-center gap-2 sm:gap-3">
-        <div class="hidden sm:flex w-9 h-9 shrink-0 rounded-xl bg-[#2D4238] dark:bg-[#4a7c4e] text-white items-center justify-center">
-          <ng-icon name="lucideWallet" size="18" />
-        </div>
-        <div class="min-w-0">
-          <div class="text-eyebrow leading-none">Dividão</div>
-          <button type="button" data-testid="nav-trigger" [attr.aria-label]="'Abrir navegação: ' + title()"
-            [cdkMenuTriggerFor]="navigation"
-            class="flex min-h-9 max-w-full items-center gap-1 rounded-md text-left font-display text-sm sm:text-base font-semibold leading-tight outline-none focus-visible:ring-2 focus-visible:ring-[#4a7c4e]">
-            <span class="truncate">{{ title() }}</span><ng-icon name="lucideChevronDown" size="16" class="shrink-0" />
-          </button>
-          <ng-template #navigation>
-            <div cdkMenu aria-label="Páginas" class="app-menu mt-2 w-48 max-w-[calc(100vw-2rem)]">
-              @for (link of links; track link.href) {
-                <a cdkMenuItem [routerLink]="link.href" [attr.data-testid]="link.id" class="app-menu-item min-h-11 px-3"
-                  [class.bg-accent]="path() === link.href" [class.font-semibold]="path() === link.href"
-                  [attr.aria-current]="path() === link.href ? 'page' : null">{{ link.label }}</a>
-              }
-            </div>
-          </ng-template>
-        </div>
-      </div>
-      <div class="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-3">
-        <button type="button" (click)="theme.toggle()" class="header-button"
-          [attr.aria-label]="theme.dark() ? 'Ativar modo claro' : 'Ativar modo escuro'"
-          [title]="theme.dark() ? 'Modo claro' : 'Modo escuro'">
-          <ng-icon [name]="theme.dark() ? 'lucideSun' : 'lucideMoon'" size="16" />
-        </button>
-        @if (session.user(); as user) {
-          @if (user.picture) {
-            <img [src]="user.picture" [alt]="user.name || 'Usuário'" data-testid="user-avatar"
-              class="w-9 h-9 rounded-full object-cover border border-[#EAE7E1] dark:border-[#333]" />
-          } @else {
-            <div class="w-9 h-9 rounded-full bg-[#F3F1ED] flex items-center justify-center text-sm font-semibold text-[#2D4238] dark:bg-[#222] dark:text-white">{{ (user.name || '?').charAt(0).toUpperCase() }}</div>
-          }
-          <div class="hidden xl:block text-right min-w-0">
-            <div data-testid="user-name" class="font-display text-sm font-semibold truncate max-w-[140px] dark:text-white">{{ user.name }}</div>
-            <div class="text-[11px] text-[#6B6A65] truncate max-w-[140px] dark:text-[#999]">{{ user.email }}</div>
-          </div>
-        }
-        <button type="button" data-testid="logout-btn" class="header-button dark:text-[#999]" aria-label="Sair" title="Sair" (click)="logout()">
-          <ng-icon name="lucideLogOut" size="16" />
-        </button>
-      </div>
-    </div>
-  </header>
-  <main class="px-4 sm:px-6 lg:px-8 py-6 space-y-6"><router-outlet /></main>
+<div class="min-h-dvh">
+  <main class="shell-main">
+    <app-page-container><router-outlet /></app-page-container>
+  </main>
+  <app-bottom-navigation [path]="path()" (add)="launches.sheet.set(true)" />
+  @defer (when launches.sheet()) {
+    <app-quick-actions />
+  }
+  @defer (when launches.request() !== null) {
+    <app-launch-forms />
+  }
 </div>

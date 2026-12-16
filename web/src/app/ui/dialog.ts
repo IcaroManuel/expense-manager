@@ -14,15 +14,20 @@ import {
   template: `
     <brn-dialog [state]="open() ? 'open' : 'closed'" [disableClose]="busy()" [closeOnOutsidePointerEvents]="closeOutside()"
       [autoFocus]="focusTarget()" (stateChanged)="$event === 'closed' && open() && dismissed.emit()">
-      <div *brnDialogContent class="app-dialog" [class]="width()" [attr.data-testid]="testId()">
-        <div class="flex flex-col gap-2">
-          <h2 brnDialogTitle class="font-display tracking-tight text-base leading-none font-medium dark:text-white">{{ title() }}</h2>
-          <p brnDialogDescription class="text-sm text-muted-foreground dark:text-[#a0a0a0]">{{ description() }}</p>
+      <div *brnDialogContent class="app-dialog" [class]="width()" [class.app-sheet]="sheet()" [attr.data-testid]="testId()">
+        @if (sheet()) {
+          <div class="mx-auto flex h-5 w-20 touch-none justify-center" aria-hidden="true"
+            (pointerdown)="startDrag($event)" (pointerup)="finishDrag($event)" (pointercancel)="dragStart = null">
+            <span class="h-1 w-10 rounded-full bg-muted-foreground/60"></span>
+          </div>
+        }
+        <div class="space-y-2 pr-9">
+          <h2 brnDialogTitle>{{ title() }}</h2>
+          <p brnDialogDescription class="text-muted-foreground">{{ description() }}</p>
         </div>
         <ng-content />
-        <button type="button" brnDialogClose aria-label="Fechar" [disabled]="busy()"
-          class="absolute top-2 right-2 flex size-8 items-center justify-center rounded-md hover:bg-accent disabled:opacity-60">
-          <ng-icon name="lucideX" size="16" />
+        <button type="button" brnDialogClose aria-label="Fechar" [disabled]="busy()" class="app-icon-btn absolute top-2 right-2">
+          <ng-icon name="lucideX" size="18" />
         </button>
       </div>
     </brn-dialog>
@@ -36,6 +41,19 @@ export class Dialog {
   readonly closeOutside = input(true);
   readonly busy = input(false);
   readonly focusTarget = input('first-tabbable');
+  readonly sheet = input(false);
   readonly testId = input<string>();
   readonly dismissed = output<void>();
+  protected dragStart: number | null = null;
+
+  protected startDrag(event: PointerEvent) {
+    if (!event.isPrimary) return;
+    this.dragStart = event.clientY;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  protected finishDrag(event: PointerEvent) {
+    if (this.dragStart !== null && event.clientY - this.dragStart > 60 && !this.busy()) this.dismissed.emit();
+    this.dragStart = null;
+  }
 }

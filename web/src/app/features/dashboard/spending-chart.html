@@ -1,37 +1,24 @@
-<section data-testid="spending-chart" class="app-panel min-w-0 flex flex-col">
-  <div class="mb-4">
-    <div class="text-eyebrow dark:text-[#a0a0a0]">Análise</div>
-    <h2 class="font-display text-xl sm:text-2xl font-semibold mt-1 tracking-tight dark:text-white">Gastos por categoria</h2>
-    <div class="text-sm text-[#6B6A65] dark:text-[#a0a0a0] mt-1">Distribuição das saídas do mês.</div>
+<div class="relative mx-auto max-w-64">
+  <apx-chart-core [chart]="chart()" [series]="series()" [labels]="labels()" [colors]="colors()" [plotOptions]="plot"
+    [legend]="legend" [stroke]="stroke()" [dataLabels]="dataLabels" [tooltip]="tooltip" />
+  <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+    <span class="text-xs text-muted-foreground">Total de despesas</span>
+    <app-money class="app-money-small" [value]="total()" />
   </div>
-  @if (buckets().length) {
-    <div class="relative h-[200px] sm:h-[220px] w-full">
-      <apx-chart-core [chart]="chart()" [series]="series()" [labels]="labels()" [colors]="colors()" [legend]="legend"
-        [plotOptions]="plot" [dataLabels]="dataLabels" [stroke]="stroke()" [tooltip]="tooltip" />
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 pointer-events-none">
-        <span class="text-[10px] uppercase tracking-widest text-[#9A9892] dark:text-[#707070]">Total</span>
-        <span class="font-display font-bold text-base sm:text-lg text-[#1C1C19] dark:text-white tabular-nums">{{ formatBRL(total()) }}</span>
+</div>
+<ul class="space-y-3" data-testid="spending-category-list">
+  @for (item of buckets(); track item.categoryId) {
+    @let share = percent(item.value, total());
+    <li class="space-y-1.5">
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="size-2 shrink-0 rounded-full" [style.background-color]="colors()[$index]" aria-hidden="true"></span>
+        <span class="min-w-0 flex-1 break-words text-xs font-medium">{{ item.categoryName }}</span>
+        <app-money class="app-money-small text-right" [value]="item.value" />
+        <span class="shrink-0 text-right text-xs text-muted-foreground">{{ share.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) }}%</span>
       </div>
-    </div>
-    <div class="mt-4 space-y-2">
-      @for (item of buckets(); track item.categoryId) {
-        @let share = percent(item.value, total());
-        <div class="flex items-center gap-3 p-3 rounded-xl bg-[#F9F8F6] dark:bg-[#2a2a2a] border border-[#EAE7E1] dark:border-[#333] transition-colors">
-          <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" [style.background]="item.color"><div class="w-2 h-2 rounded-full bg-white"></div></div>
-          <div class="flex-1 min-w-0">
-            <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
-              <span class="text-xs font-medium text-[#1C1C19] dark:text-white truncate">{{ item.categoryName }}</span>
-              <span class="font-display font-semibold text-sm text-[#1C1C19] dark:text-white tabular-nums ml-2 shrink-0">{{ formatBRL(item.value) }}</span>
-            </div>
-            <div class="h-1 rounded-full bg-[#EAE7E1] dark:bg-[#333] overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-500" [style.width.%]="share" [style.background]="item.color"></div>
-            </div>
-            <div class="text-[10px] text-[#9A9892] dark:text-[#707070] mt-0.5">{{ item.percent.toFixed(1) }}% da renda · {{ share.toFixed(1) }}% das saídas</div>
-          </div>
-        </div>
-      }
-    </div>
-  } @else {
-    <div class="flex items-center justify-center text-sm text-[#9A9892] dark:text-[#707070] py-16">Nenhuma despesa neste mês.</div>
+      <div class="h-1 overflow-hidden rounded-full bg-surface-secondary" aria-hidden="true">
+        <div class="h-full rounded-full" [style.background-color]="colors()[$index]" [style.width.%]="share"></div>
+      </div>
+    </li>
   }
-</section>
+</ul>

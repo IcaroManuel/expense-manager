@@ -1,19 +1,146 @@
-<div data-testid="dashboard-root">
-  <section class="flex items-start justify-between gap-4 flex-wrap mb-6">
-    <div class="space-y-2">
-      <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-tight">Suas finanças, no controle.</h1>
-      <p class="hidden sm:block text-[#6B6A65] text-sm sm:text-base">Acompanhe entradas, saídas e o quanto da sua renda está comprometida — mês a mês.</p>
+<section class="space-y-6" data-testid="dashboard-root">
+  <header class="flex items-center gap-3">
+    <a class="app-icon-btn" aria-label="Voltar ao início" routerLink="/inicio"><ng-icon name="lucideArrowLeft" size="20" /></a>
+    <h1>Fatura mensal</h1>
+  </header>
+
+  <app-month-selector [period]="store.period()" [firstYear]="store.firstYear()" (selected)="select($event)" />
+
+  @if (store.loading()) {
+    <app-loading-skeleton />
+  } @else if (store.error()) {
+    <app-empty-state message="Não foi possível carregar esta fatura." [error]="true">
+      <button type="button" class="app-cancel mt-2" (click)="store.refresh()">Tentar novamente</button>
+    </app-empty-state>
+  } @else if (store.summary(); as summary) {
+    <div class="grid gap-6 lg:grid-cols-2">
+      <section class="space-y-4">
+        <div>
+          <p class="text-sm font-medium text-muted-foreground">Saldo do mês</p>
+          <app-money class="app-money-hero block" data-testid="summary-balance" [value]="summary.balance" />
+          @if (comparison() !== null) {
+            <p class="mt-1 text-xs" [class]="comparison()! < 0 ? 'text-expense' : 'text-income'">
+              {{ comparison()! > 0 ? '+' : '' }}{{ comparison()!.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) }}% em relação ao mês anterior
+            </p>
+          }
+        </div>
+        @if (summary.totalIncome || summary.totalExpenses) {
+          <div class="flex h-1.5 overflow-hidden rounded-full bg-expense" [attr.aria-label]="incomeShare() + '% de entradas'" role="img">
+            <span class="bg-income" [style.width.%]="incomeShare()"></span>
+          </div>
+        }
+        <div class="grid grid-cols-2 gap-2 sm:gap-3">
+          <app-financial-summary-card data-testid="summary-income" label="Entradas" icon="lucideArrowDownLeft" tone="text-income" [value]="summary.totalIncome" />
+          <app-financial-summary-card data-testid="summary-expense" label="Saídas" icon="lucideArrowUpRight" tone="text-expense" [value]="summary.totalExpenses" />
+        </div>
+      </section>
+
+      <section class="space-y-3">
+        <app-section-header title="Despesas do mês" />
+        <div class="app-panel space-y-4">
+          <div class="flex min-w-0 items-center justify-between gap-2">
+            <span class="flex items-center gap-2"><ng-icon class="text-income" name="lucideCircleCheck" size="16" /> Pagas</span>
+            <app-money class="min-w-0 text-right font-semibold" [value]="summary.totalPaid" />
+          </div>
+          <div class="flex min-w-0 items-center justify-between gap-2 border-t border-border pt-4">
+            <span class="flex items-center gap-2"><ng-icon class="text-pending" name="lucideClock" size="16" /> Pendentes</span>
+            <app-money class="min-w-0 text-right font-semibold" [value]="summary.totalPending" />
+          </div>
+          <app-progress-bar label="Valor das despesas pagas" [value]="paid()" />
+          <p class="text-xs text-muted-foreground">{{ summary.totalExpenses ? paid() + '% das despesas pagas' : 'Sem despesas neste mês.' }}</p>
+        </div>
+      </section>
     </div>
-    <app-month-selector [period]="store.period()" [firstYear]="store.firstYear()" [loading]="store.loading()" (selected)="store.select($event)" />
-  </section>
-  <section class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 items-start transition-opacity duration-200"
-    [class.opacity-50]="store.loading()" [class.pointer-events-none]="store.loading()" [attr.aria-busy]="store.loading()">
-    <app-billings />
-    <app-expenses />
-    @defer (on viewport) {
-      <app-spending-chart [summary]="store.summary()" />
-    } @placeholder {
-      <div class="app-panel min-h-40"></div>
-    }
-  </section>
-</div>
+
+    <section class="space-y-3">
+      <app-section-header title="Movimentações" />
+      <app-segmented-control label="Tipo de movimentação" [options]="tabs" [value]="tab()" (selected)="selectTab($event)" />
+
+      @if (tab() === 'income') {
+        @if (store.billings().length) {
+          <ul class="app-panel divide-y divide-border py-0" data-testid="billing-list">
+            @for (entry of store.billings(); track entry.id) {
+              <li class="py-2" [attr.data-testid]="'billing-item-' + entry.id">
+                <div class="app-row invoice-entry">
+                  <app-category-icon tone="income" [name]="categories().get(entry.categoryId)?.icon" />
+                  <div class="min-w-0 flex-1">
+                    <p class="break-words font-semibold">{{ categories().get(entry.categoryId)?.name || 'Entrada' }}</p>
+                    <p class="break-words text-xs text-muted-foreground">{{ entry.recurring ? 'Recorrente' : 'Avulsa' }}{{ entry.description ? ' · ' + entry.description : '' }}</p>
+                  </div>
+                  <app-money class="min-w-0 text-right font-semibold" [value]="entry.value" />
+                  <button class="app-icon-btn -mr-2 shrink-0" type="button" aria-label="Opções da entrada"
+                    [attr.data-testid]="'billing-delete-' + entry.id" [cdkMenuTriggerFor]="incomeActions" [cdkMenuPosition]="menuPositions">
+                    <ng-icon name="lucideEllipsis" size="20" />
+                  </button>
+                </div>
+                <ng-template #incomeActions>
+                  <div cdkMenu class="app-menu">
+                    <button type="button" cdkMenuItem class="app-menu-item" (cdkMenuItemTriggered)="edit({ kind: 'income', entry })">Editar</button>
+                    <button type="button" cdkMenuItem class="app-menu-item text-expense" (cdkMenuItemTriggered)="askDelete({ kind: 'income', entry })">Excluir</button>
+                  </div>
+                </ng-template>
+              </li>
+            }
+          </ul>
+        } @else {
+          <app-empty-state message="Nenhuma entrada neste mês." />
+        }
+      } @else {
+        @if (expenses().length) {
+          <ul class="app-panel divide-y divide-border py-0" data-testid="expense-list">
+            @for (entry of expenses(); track entry.id) {
+              <li class="py-2" [attr.data-testid]="'expense-item-' + entry.id">
+                <div class="app-row invoice-entry">
+                  <app-category-icon tone="expense" [name]="categories().get(entry.categoryId)?.icon" [color]="entry.color" />
+                  <div class="min-w-0 flex-1">
+                    <p class="break-words font-semibold">{{ categories().get(entry.categoryId)?.name || 'Despesa' }}</p>
+                    <button class="inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg text-left text-xs hover:underline" type="button"
+                      [class]="entry.status === 'PAID' ? 'text-income' : 'text-pending'" [disabled]="busy()"
+                      [attr.aria-label]="(entry.status === 'PAID' ? 'Paga' : 'Pendente') + ': alterar status da despesa'"
+                      [attr.data-testid]="'expense-toggle-status-' + entry.id" (click)="togglePayment(entry)">
+                      {{ entry.status === 'PAID' ? 'Paga' : 'Pendente' }}{{ entry.recurring ? ' · Recorrente' : '' }}
+                    </button>
+                  </div>
+                  <app-money class="min-w-0 text-right font-semibold" [value]="entry.value" />
+                  <button class="app-icon-btn -mr-2 shrink-0" type="button" aria-label="Opções da despesa"
+                    [attr.data-testid]="'expense-delete-' + entry.id" [cdkMenuTriggerFor]="expenseActions" [cdkMenuPosition]="menuPositions">
+                    <ng-icon name="lucideEllipsis" size="20" />
+                  </button>
+                </div>
+                <ng-template #expenseActions>
+                  <div cdkMenu class="app-menu">
+                    @if (entry.status === 'PENDING') {
+                      <button type="button" cdkMenuItem class="app-menu-item" [attr.data-testid]="'expense-edit-' + entry.id"
+                        (cdkMenuItemTriggered)="edit({ kind: 'expense', entry })">Editar</button>
+                    }
+                    <button type="button" cdkMenuItem class="app-menu-item text-expense" (cdkMenuItemTriggered)="askDelete({ kind: 'expense', entry })">Excluir</button>
+                  </div>
+                </ng-template>
+              </li>
+            }
+          </ul>
+        } @else {
+          <app-empty-state message="Nenhuma saída neste mês." />
+        }
+      }
+
+      <button type="button" class="app-btn w-full sm:w-auto" [attr.data-testid]="tab() === 'income' ? 'add-billing-btn' : 'add-expense-btn'" (click)="openNew()">
+        <ng-icon name="lucidePlus" size="18" /> Nova movimentação
+      </button>
+    </section>
+  }
+</section>
+
+@if (deleting(); as movement) {
+  <app-dialog [open]="true" title="Excluir lançamento?" description="Confirme a remoção deste lançamento." [busy]="busy()" (dismissed)="deleting.set(null)">
+    <div class="app-dialog-footer">
+      <button type="button" class="app-cancel" [disabled]="busy()" (click)="deleting.set(null)">Cancelar</button>
+      @if (movement.entry.recurring) {
+        <button type="button" class="app-cancel" [disabled]="busy()" (click)="remove('month')">Somente neste mês</button>
+        <button type="button" class="app-btn bg-expense text-background hover:bg-expense" [disabled]="busy()" (click)="remove('all')">Todos os meses</button>
+      } @else {
+        <button type="button" class="app-btn bg-expense text-background hover:bg-expense" [disabled]="busy()" (click)="remove('month')">Remover</button>
+      }
+    </div>
+  </app-dialog>
+}

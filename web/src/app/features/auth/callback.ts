@@ -24,7 +24,7 @@ export class Callback implements OnInit {
     try {
       await this.session.exchange(sessionId);
       history.replaceState(history.state, document.title, location.pathname);
-      await this.router.navigateByUrl('/dashboard', { replaceUrl: true });
+      await this.router.navigateByUrl('/inicio', { replaceUrl: true });
     } catch (error) {
       this.error.set(errorMessage(error, 'Não foi possível autenticar. Verifique se este e-mail está autorizado.', 'detail'));
     }

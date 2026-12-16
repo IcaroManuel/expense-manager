@@ -110,6 +110,9 @@ export class Finance {
   createBilling(input: BillingInput, period: Period) {
     return this.backend.post('/billings', { ...input, ...period, value: wireValue(input.value) });
   }
+  updateBilling(id: string, input: Pick<BillingInput, 'value' | 'description'>, period: Period) {
+    return this.backend.patch('/billings/' + id, { ...input, value: wireValue(input.value) }, { ...period });
+  }
   removeBilling(id: string, period: Period, scope: Scope) {
     return this.backend.delete('/billings/' + id, { ...period, scope });
   }

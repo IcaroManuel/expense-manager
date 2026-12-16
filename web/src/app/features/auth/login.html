@@ -1,20 +1,11 @@
-<div data-testid="login-page" class="min-h-screen flex items-center justify-center bg-[#F9F8F6] dark:bg-[#0f0f0f] p-6 transition-colors">
+<main data-testid="login-page" class="flex min-h-dvh items-center justify-center bg-background p-4">
   <div class="w-full max-w-sm">
-    <div class="flex items-center gap-3 mb-8">
-      <div class="w-10 h-10 rounded-xl bg-[#2D4238] dark:bg-[#4a7c4e] text-white flex items-center justify-center shadow-lg">
-        <ng-icon name="lucideWallet" size="18" />
-      </div>
-      <div>
-        <div class="text-[10px] uppercase tracking-[0.2em] font-medium text-[#6B6A65] dark:text-[#a0a0a0]">Dividão</div>
-        <div class="font-display text-base font-semibold leading-tight text-[#1C1C19] dark:text-white">Painel pessoal</div>
-      </div>
-    </div>
-    <div class="bg-white dark:bg-[#1a1a1a] border border-[#EAE7E1] dark:border-[#333] rounded-2xl p-6 shadow-sm dark:shadow-xl">
-      <div class="flex gap-1 mb-6 bg-[#F3F1ED] dark:bg-[#2a2a2a] rounded-full p-1">
+    <h1 class="app-brand mb-6">dividão<span>.</span></h1>
+    <div class="app-panel p-4 sm:p-6">
+      <div class="app-segment mb-6">
         @for (item of modes; track item) {
           <button type="button" (click)="selectMode(item)"
-            class="flex-1 rounded-full py-1.5 text-xs font-medium transition-all"
-            [class]="mode() === item ? 'bg-white dark:bg-[#1a1a1a] text-[#1C1C19] dark:text-white shadow-sm dark:shadow-md' : 'text-[#6B6A65] dark:text-[#a0a0a0] hover:text-[#1C1C19] dark:hover:text-white'">
+            [attr.aria-pressed]="mode() === item">
             {{ item === 'login' ? 'Entrar' : 'Cadastrar' }}
           </button>
         }
@@ -22,29 +13,29 @@
       <form [formGroup]="form" (ngSubmit)="submit()" ngNativeValidate class="space-y-4">
         <div class="space-y-1.5">
           <label for="login-email" class="login-label">Email</label>
-          <input id="login-email" type="email" required formControlName="email" placeholder="seu@email.com" class="login-input" />
+          <input id="login-email" type="email" required autocomplete="email" formControlName="email" placeholder="seu@email.com" class="login-input" />
         </div>
         @if (mode() === 'register') {
           <div class="space-y-1.5">
             <label for="login-name" class="login-label">Nome</label>
-            <input id="login-name" required formControlName="name" placeholder="Seu nome completo" class="login-input" />
+            <input id="login-name" autocomplete="name" required formControlName="name" placeholder="Seu nome completo" class="login-input" />
           </div>
         }
         <div class="space-y-1.5">
           <label for="login-password" class="login-label">Senha</label>
-          <input id="login-password" type="password" required formControlName="password"
+          <input id="login-password" type="password" [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'" required formControlName="password"
             [placeholder]="mode() === 'login' ? 'Sua senha' : 'Mínimo 8 caracteres'" class="login-input" />
         </div>
         @if (mode() === 'register') {
           <div class="space-y-1.5">
             <label for="login-confirm-password" class="login-label">Confirmar senha</label>
-            <input id="login-confirm-password" type="password" required formControlName="confirmPassword" placeholder="Repita a senha" class="login-input" />
+            <input id="login-confirm-password" type="password" autocomplete="new-password" required formControlName="confirmPassword" placeholder="Repita a senha" class="login-input" />
           </div>
         }
         @if (error(); as message) {
-          <div role="alert" class="rounded-xl bg-[#F9EBEA] dark:bg-[#3a1f1c] border border-[#B34A3E]/20 dark:border-[#d46560]/30 px-3 py-2 text-sm text-[#B34A3E] dark:text-[#ff8a80]">{{ message }}</div>
+          <div role="alert" class="rounded-xl bg-expense-background px-3 py-2 text-expense">{{ message }}</div>
         }
-        <button type="submit" [disabled]="loading()" class="w-full h-10 rounded-full bg-[#2D4238] dark:bg-[#4a7c4e] text-white text-sm font-medium hover:bg-[#3C5749] dark:hover:bg-[#5a8c5e] transition-colors disabled:opacity-60 flex items-center justify-center gap-2 shadow-md hover:shadow-lg">
+        <button type="submit" [disabled]="loading()" class="app-btn w-full">
           @if (loading()) {
             Aguarde...
           } @else if (mode() === 'login') {
@@ -56,4 +47,4 @@
       </form>
     </div>
   </div>
-</div>
+</main>

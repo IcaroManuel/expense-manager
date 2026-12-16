@@ -1,73 +1,88 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideAward, lucideLoaderCircle, lucideTrendingDown, lucideTrendingUp, lucideTriangleAlert } from '@ng-icons/lucide';
-import { catchError, map, of, startWith, switchMap } from 'rxjs';
-import { AnnualSummary, Finance } from '../../core/finance';
-import { INCOME_COLOR_PALETTE, MONTHS_PT } from '../../core/labels';
-import { formatBRL, percent } from '../../core/money';
-import { Notifications } from '../../core/notifications';
-import { currentPeriod } from '../../core/period';
+import { lucideArrowDownLeft, lucideArrowUpRight, lucideCalendarDays } from '@ng-icons/lucide';
+import { catchError, forkJoin, map, of, startWith, switchMap } from 'rxjs';
+import { Finance, Summary } from '../../core/finance';
+import { balanceChange, categoryBreakdown, hasMovements } from '../../core/financial-view';
+import { Launches } from '../../core/launches';
+import { MONTHS_PT } from '../../core/labels';
+import { percent, sumCents } from '../../core/money';
+import { currentPeriod, Period, shiftPeriod } from '../../core/period';
+import { EmptyState, FinancialSummaryCard, LoadingSkeleton, Money, PageHeader, SegmentedControl } from '../../ui/design';
 import { Select } from '../../ui/select';
 import { AnnualChart } from './annual-chart';
+import { SpendingChart } from '../dashboard/spending-chart';
 
-const ACCENT_GREEN = 'bg-[#EDF2ED] text-[#4A6B4A] dark:bg-[#1a3a1e] dark:text-[#5a8c5e]';
-const ACCENT_RED = 'bg-[#F9EBEA] text-[#B34A3E] dark:bg-[#3a1f1c] dark:text-[#ff8a80]';
-const ACCENT_AMBER = 'bg-[#FDF6EA] text-[#C68B35] dark:bg-[#3a2f1a] dark:text-[#d9a043]';
+type Scale = 'month' | 'quarter' | 'year';
+const lengths = { month: 1, quarter: 3, year: 12 };
+const loading = { loading: true, error: false, months: [] as Summary[] };
+
+function earlier(period: Period, cutoff: Period) {
+  return period.year < cutoff.year || (period.year === cutoff.year && period.month < cutoff.month);
+}
 
 @Component({
   selector: 'app-analytics',
-  imports: [AnnualChart, NgIcon, Select],
-  providers: [provideIcons({ lucideAward, lucideLoaderCircle, lucideTrendingDown, lucideTrendingUp, lucideTriangleAlert })],
+  imports: [AnnualChart, EmptyState, FinancialSummaryCard, LoadingSkeleton, Money, NgIcon, PageHeader, SegmentedControl, Select, SpendingChart],
+  providers: [provideIcons({ lucideArrowDownLeft, lucideArrowUpRight, lucideCalendarDays })],
   templateUrl: './analytics.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Analytics {
   private readonly finance = inject(Finance);
-  private readonly toast = inject(Notifications);
-  private readonly thisYear = currentPeriod().year;
-
-  protected readonly year = signal(String(this.thisYear));
-  protected readonly years = Array.from({ length: 5 }, (_, index) => {
-    const year = String(this.thisYear - index);
+  protected readonly launches = inject(Launches);
+  private readonly reference = currentPeriod();
+  protected readonly year = signal(String(this.reference.year));
+  protected readonly month = signal(this.reference.month);
+  protected readonly scale = signal<Scale>('month');
+  protected readonly scales = [
+    { value: 'month', label: 'Mensal' }, { value: 'quarter', label: 'Trimestral' }, { value: 'year', label: 'Anual' },
+  ] as const;
+  protected readonly months = MONTHS_PT.map((label, index) => ({ value: String(index + 1), label }));
+  protected readonly quarters = Array.from({ length: 4 }, (_, index) => ({ value: String(index * 3 + 1), label: (index + 1) + 'º trimestre' }));
+  protected readonly years = Array.from({ length: 6 }, (_, index) => {
+    const year = String(this.reference.year + 1 - index);
     return { value: year, label: year };
   });
-  protected readonly formatBRL = formatBRL;
   protected readonly percent = percent;
-  protected readonly state = toSignal(toObservable(this.year).pipe(
-    switchMap(year => this.finance.annual(Number(year)).pipe(
-      map(data => ({ loading: false, data })),
-      startWith({ loading: true, data: null }),
-      catchError(() => {
-        this.toast.error('Erro ao carregar dados do ano');
-        return of({ loading: false, data: null });
-      }),
+  protected readonly selection = computed(() => ({ year: Number(this.year()), revision: this.launches.changed() }));
+  protected readonly state = toSignal(toObservable(this.selection).pipe(
+    switchMap(({ year }) => forkJoin({
+      current: this.finance.annual(year),
+      previous: this.finance.annual(year - 1).pipe(catchError(() => of(null))),
+    }).pipe(
+      map(({ current, previous }) => ({ loading: false, error: false, months: [...(previous?.months ?? []), ...current.months] })),
+      startWith(loading),
+      catchError(() => of({ ...loading, loading: false, error: true })),
     )),
-  ), { initialValue: { loading: true, data: null } });
-  protected readonly annual = computed(() => {
-    const data = this.state().data;
-    return data?.months.some(month => month.totalExpenses > 0n) ? data : null;
+  ), { initialValue: loading });
+
+  protected readonly quarterStart = computed(() => 1 + 3 * Math.floor((this.month() - 1) / 3));
+  protected readonly view = computed(() => {
+    const scale = this.scale();
+    const length = lengths[scale];
+    const month = scale === 'year' ? 1 : scale === 'quarter' ? this.quarterStart() : this.month();
+    const start = { year: Number(this.year()), month };
+    const end = shiftPeriod(start, length);
+    const previous = shiftPeriod(start, -length);
+    const chartStart = scale === 'month' ? shiftPeriod(start, -5) : start;
+    const available = this.state().months.filter(hasMovements);
+    const active = available.filter(row => !earlier(row, start) && earlier(row, end));
+    const previousRows = available.filter(row => !earlier(row, previous) && earlier(row, start));
+    const history = available.filter(row => !earlier(row, chartStart) && earlier(row, end));
+    const balance = sumCents(active.map(row => row.balance));
+    const income = sumCents(active.map(row => row.totalIncome));
+    const expenses = sumCents(active.map(row => row.totalExpenses));
+    const mostExpensive = scale === 'year' ? active.reduce<Summary | null>((worst, row) =>
+      row.totalExpenses > (worst?.totalExpenses ?? 0n) ? row : worst, null) : null;
+    return {
+      active, history, income, expenses, balance, mostExpensive,
+      comparison: active.length && previousRows.length ? balanceChange(balance, sumCents(previousRows.map(row => row.balance))) : null,
+      outflow: categoryBreakdown(active, 'expensesByCategory'),
+      inflow: categoryBreakdown(active, 'incomeByCategory', Infinity),
+    };
   });
 
-  protected cards(data: AnnualSummary) {
-    const { totals } = data;
-    const positive = totals.balance >= 0n;
-    return [
-      { label: 'Total de entradas', value: formatBRL(totals.totalIncome), icon: 'lucideTrendingUp', accent: ACCENT_GREEN },
-      { label: 'Total de saídas', value: formatBRL(totals.totalExpenses), icon: 'lucideTrendingDown', accent: ACCENT_RED },
-      { label: 'Saldo do ano', value: formatBRL(totals.balance), icon: positive ? 'lucideAward' : 'lucideTriangleAlert', accent: positive ? ACCENT_GREEN : ACCENT_RED },
-      { label: 'Mês mais caro', value: totals.worstMonth ? MONTHS_PT[totals.worstMonth - 1] : '—',
-        sub: formatBRL(data.months.find(month => month.month === totals.worstMonth)?.totalExpenses),
-        icon: 'lucideTriangleAlert', accent: ACCENT_AMBER },
-    ];
-  }
-
-  protected groups(data: AnnualSummary) {
-    return [
-      { title: 'O que mais pesou no ano', buckets: data.expensesByCategory, total: data.totals.totalExpenses, income: false, empty: 'Nenhuma saída registrada em' },
-      { title: 'De onde vieram as entradas', buckets: data.incomeByCategory, total: data.totals.totalIncome, income: true, empty: 'Nenhuma entrada registrada em' },
-    ];
-  }
-
-  protected incomeColor(index: number) { return INCOME_COLOR_PALETTE[index % INCOME_COLOR_PALETTE.length]; }
+  protected selectMonth(value: string) { this.month.set(Number(value)); }
 }

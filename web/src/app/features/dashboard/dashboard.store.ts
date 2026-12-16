@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { EMPTY, catchError, firstValueFrom, forkJoin, pipe, switchMap, tap } from 'rxjs';
+import { EMPTY, catchError, firstValueFrom, forkJoin, of, pipe, switchMap, tap } from 'rxjs';
 import { Billing, Category, Expense, Finance, Summary } from '../../core/finance';
 import { Notifications } from '../../core/notifications';
 import { currentPeriod, Period, shiftPeriod } from '../../core/period';
@@ -10,6 +10,7 @@ interface DashboardState {
   period: Period;
   firstYear: number | null;
   loading: boolean;
+  error: boolean;
   categories: Category[];
   billings: Billing[];
   expenses: Expense[];
@@ -23,18 +24,18 @@ export function initialPeriod(period: Period, expenses: readonly Expense[]): Per
 
 export const DashboardStore = signalStore(
   withState((): DashboardState => ({
-    period: currentPeriod(), firstYear: null, loading: true,
+    period: currentPeriod(), firstYear: null, loading: true, error: false,
     categories: [], billings: [], expenses: [], summary: null, previous: null,
   })),
   withMethods((store, finance = inject(Finance), toast = inject(Notifications)) => {
     const load = rxMethod<Period>(pipe(
-      tap(period => patchState(store, { period, loading: true })),
+      tap(period => patchState(store, { period, loading: true, error: false })),
       switchMap(period => forkJoin({
         categories: finance.categories(),
         billings: finance.billings(period),
         expenses: finance.expenses(period),
         summary: finance.summary(period),
-        previous: finance.summary(shiftPeriod(period, -1)),
+        previous: finance.summary(shiftPeriod(period, -1)).pipe(catchError(() => of(null))),
       }).pipe(
         tap(result => patchState(store, {
           ...result,
@@ -43,7 +44,7 @@ export const DashboardStore = signalStore(
         })),
         catchError(() => {
           patchState(store, {
-            loading: false, billings: [], expenses: [], summary: null, previous: null,
+            loading: false, error: true, billings: [], expenses: [], summary: null, previous: null,
           });
           toast.error('Erro ao carregar dados do mês');
           return EMPTY;
@@ -52,7 +53,11 @@ export const DashboardStore = signalStore(
     ));
 
     return {
-      async initialize() {
+      async initialize(selected?: Period) {
+        if (selected) {
+          load(selected);
+          return;
+        }
         const period = currentPeriod();
         try {
           load(initialPeriod(period, await firstValueFrom(finance.expenses(period))));

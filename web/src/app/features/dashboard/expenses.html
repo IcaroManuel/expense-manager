@@ -1,64 +1,17 @@
-<section class="app-panel">
-  <div class="flex items-center justify-between">
-    <div>
-      <div class="text-eyebrow dark:text-[#a0a0a0]">Despesas</div>
-      <h2 class="font-display text-xl sm:text-2xl font-semibold mt-1 tracking-tight dark:text-white">Saídas do mês</h2>
-      <div class="text-sm text-[#6B6A65] dark:text-[#a0a0a0] mt-1">Total: <span class="font-medium text-[#1C1C19] dark:text-white">{{ formatBRL(total()) }}</span></div>
-    </div>
-    <button type="button" data-testid="add-expense-btn" (click)="start()" class="inline-flex items-center gap-2 bg-[#ec0000] dark:bg-[#cc0000] text-white hover:bg-[#ff1111] dark:hover:bg-[#ec0000] rounded-full px-4 sm:px-5 py-2.5 text-sm font-medium transition-colors">
-      <ng-icon name="lucidePlus" size="16" /> <span class="sr-only sm:not-sr-only">Adicionar</span>
-    </button>
-  </div>
-  <ul data-testid="expense-list" class="divide-y divide-[#EAE7E1] dark:divide-[#333]">
-    @for (entry of sorted(); track entry.id) {
-      @let paid = entry.status === 'PAID';
-      <li [attr.data-testid]="'expense-item-' + entry.id" class="py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3 transition-opacity" [class.opacity-60]="paid">
-        <div class="flex flex-1 items-center gap-2 sm:gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white" [style.background]="entry.color || '#2D4238'">
-            <ng-icon [name]="icon(entry.categoryId)" size="16" />
-          </div>
-          <div class="min-w-0">
-            <div class="font-medium text-[#1C1C19] dark:text-white truncate text-sm sm:text-base">{{ name(entry.categoryId) }}</div>
-            <div class="text-xs text-[#6B6A65] dark:text-[#707070] uppercase tracking-wider">{{ entry.recurring ? 'Recorrente' : 'Avulso' }}</div>
-          </div>
-        </div>
-        <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
-          <button type="button" [attr.data-testid]="'expense-toggle-status-' + entry.id" (click)="toggle(entry)"
-            [attr.aria-label]="statusLabel[entry.status] + ': alterar status da despesa'"
-            class="inline-flex items-center gap-1 sm:gap-1.5 rounded-full px-2 sm:px-3 py-1 text-xs font-medium uppercase tracking-wider transition-colors"
-            [class]="paid ? 'bg-[#EDF2ED] dark:bg-[#1a3a1e] text-[#4A6B4A] dark:text-[#5a8c5e] hover:bg-[#dde6dd] dark:hover:bg-[#2a4a2e]' : 'bg-[#FDF6EA] dark:bg-[#3a2f1a] text-[#C68B35] dark:text-[#d9a043] hover:bg-[#f5ead2] dark:hover:bg-[#4a3f2a]'">
-            <ng-icon [name]="paid ? 'lucideCheck' : 'lucideClock'" size="12" />
-            <span class="hidden sm:inline">{{ statusLabel[entry.status] }}</span>
-          </button>
-          <div class="entry-value">{{ formatBRL(entry.value) }}</div>
-          <button type="button" [attr.data-testid]="'expense-delete-' + entry.id" aria-label="Opções" [cdkMenuTriggerFor]="actions"
-            [cdkMenuPosition]="menuPositions" class="entry-actions"><ng-icon name="lucideEllipsis" size="16" /></button>
-          <ng-template #actions>
-            <div cdkMenu class="app-menu w-56">
-              @if (!paid) {
-                <button type="button" cdkMenuItem (cdkMenuItemTriggered)="start(entry)" [attr.data-testid]="'expense-edit-' + entry.id" class="app-menu-item"><ng-icon name="lucidePencil" size="14" /> Editar</button>
-              }
-              <button type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(entry, 'month')" class="app-menu-item"><ng-icon name="lucideTrash2" size="14" /> Remover deste mês</button>
-              @if (entry.recurring) {
-                <button type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(entry, 'all')" [attr.data-testid]="'expense-delete-all-' + entry.id" class="app-menu-item text-[#B34A3E] dark:text-[#ff8a80]"><ng-icon name="lucideTrash2" size="14" /> Remover recorrência</button>
-              }
-            </div>
-          </ng-template>
-        </div>
-      </li>
-    } @empty {
-      <li class="py-10 text-center text-sm text-[#9A9892] dark:text-[#707070]">Nenhuma despesa registrada neste mês.</li>
-    }
-  </ul>
-</section>
-
-<app-dialog [open]="open()" (dismissed)="open.set(false)" testId="expense-modal" width="sm:max-w-[460px]"
-  [closeOutside]="false" [title]="editingId() ? 'Editar despesa' : 'Nova despesa'"
+<app-dialog [open]="true" [busy]="submitting()" (dismissed)="launches.close()" testId="expense-modal" width="sm:max-w-[460px]"
+  [closeOutside]="false" [title]="request().entry ? 'Editar despesa' : 'Nova saída'"
   description="Despesas com data de término se repetem mensalmente até a data especificada.">
   <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
+    @if (request().flexible) {
+      <app-month-selector [period]="period()" [firstYear]="period().year - 5" (selected)="period.set($event)" />
+    } @else {
+      <p class="text-xs text-muted-foreground">{{ monthNames[period().month - 1] }} de {{ period().year }}</p>
+    }
     <div class="space-y-2">
       <label class="app-label" for="expense-category">Categoria</label>
       <app-select idForTrigger="expense-category" testId="expense-type-select" placeholder="Selecione uma categoria" [control]="form.controls.categoryId" [options]="options()" />
+      @if (catalog().loading) { <p class="text-xs text-muted-foreground">Carregando categorias…</p> }
+      @else if (catalog().error) { <p role="alert" class="text-xs text-expense">Erro ao carregar categorias.</p> }
     </div>
     <div class="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
       <div class="space-y-2">
@@ -74,12 +27,12 @@
     <div class="space-y-2">
       <label class="app-label" for="expense-date">Data de pagamento (opcional)</label>
       <input id="expense-date" type="date" data-testid="expense-date-input" class="app-input" formControlName="date" />
-      <p class="text-xs text-[#9A9892] dark:text-[#707070]">Se definida, a despesa aparecerá no mês correspondente à data, e não no mês atual.</p>
+      <p class="text-xs text-muted-foreground">Se definida, a despesa aparecerá no mês correspondente à data, e não no mês atual.</p>
     </div>
     <div class="space-y-2">
       <div class="flex items-center justify-between">
         <span class="app-label">Data de término</span>
-        <button type="button" (click)="toggleEnd()" class="text-xs font-medium text-[#ec0000] dark:text-[#ff8a80] hover:underline">{{ hasEndDate() ? 'Remover término' : 'Definir término' }}</button>
+        <button type="button" (click)="toggleEnd()" class="text-xs font-medium text-information min-h-11 hover:underline">{{ hasEndDate() ? 'Remover término' : 'Definir término' }}</button>
       </div>
       @if (hasEndDate()) {
         <div class="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
@@ -87,7 +40,7 @@
           @if (customYear()) {
             <div class="flex gap-1">
               <input class="app-input flex-1" aria-label="Ano de término" inputmode="numeric" formControlName="endYear" placeholder="Ano" mask="0000" />
-              <button type="button" (click)="yearSelected('')" class="text-xs text-[#6B6A65] dark:text-[#707070] hover:text-[#1C1C19] dark:hover:text-white px-1" title="Voltar para lista">✕</button>
+              <button type="button" (click)="yearSelected('')" class="app-icon-btn" title="Voltar para lista" aria-label="Voltar para lista"><ng-icon name="lucideX" size="17" /></button>
             </div>
           } @else {
             <app-select label="Ano de término" mode="form" placeholder="Ano" [value]="form.controls.endYear.value"
@@ -95,23 +48,23 @@
           }
         </div>
       } @else {
-        <p class="text-xs text-[#9A9892] dark:text-[#707070]">Sem data definida, a despesa é criada apenas este mês.</p>
+        <p class="text-xs text-muted-foreground">Sem data definida, a despesa é criada apenas este mês.</p>
       }
     </div>
     <div class="space-y-2">
       <span class="app-label">Cor da despesa</span>
-      <div data-testid="expense-color-picker" class="grid grid-cols-6 gap-2">
+      <div data-testid="expense-color-picker" class="grid grid-cols-4 sm:grid-cols-6 gap-2">
         @for (color of colors; track color.value) {
           @let selected = form.controls.color.value === color.value;
           <button type="button" (click)="form.controls.color.setValue(color.value)" [title]="color.label" [attr.aria-label]="color.label"
-            [attr.aria-pressed]="selected" [style.background]="color.value" class="h-8 w-full rounded-lg border transition-all duration-150"
-            [class]="selected ? 'ring-2 ring-offset-2 ring-[#ec0000] dark:ring-[#ff8a80] border-transparent scale-105' : 'border-[#EAE7E1] dark:border-[#333] hover:scale-105'"></button>
+            [attr.aria-pressed]="selected" [style.background]="color.value" class="min-h-11 w-full rounded-xl border transition-all duration-150"
+            [class]="selected ? 'ring-2 ring-offset-2 ring-primary border-transparent scale-105' : 'border-border hover:scale-105'"></button>
         }
       </div>
     </div>
     <div class="app-dialog-footer">
-      <button type="button" data-testid="expense-cancel-btn" (click)="open.set(false)" class="app-cancel">Cancelar</button>
-      <button type="submit" data-testid="expense-submit-btn" [disabled]="submitting()" class="app-save-expense">{{ submitting() ? 'Salvando...' : editingId() ? 'Atualizar' : 'Salvar' }}</button>
+      <button type="button" data-testid="expense-cancel-btn" [disabled]="submitting()" (click)="launches.close()" class="app-cancel">Cancelar</button>
+      <button type="submit" data-testid="expense-submit-btn" [disabled]="submitting() || catalog().loading" class="app-save-expense">{{ submitting() ? 'Salvando...' : request().entry ? 'Atualizar' : 'Salvar' }}</button>
     </div>
   </form>
 </app-dialog>

@@ -12,12 +12,14 @@ export const categories = [
 export const test = base.extend<{
   api: {
     calls: { method: string; url: URL; body: Record<string, unknown> | null }[];
-    signIn: () => Promise<void>;
+    signIn: (path?: string) => Promise<void>;
     allPaid: () => void;
+    stressData: () => void;
   };
 }>({
   api: async ({ page }, use) => {
     let signedIn = false;
+    let stress = false;
     let categoryList = categories.map(item => ({ ...item }));
     let billings: Record<string, unknown>[] = [];
     let expenses: Record<string, unknown>[] = [
@@ -58,9 +60,12 @@ export const test = base.extend<{
       }
       const samePeriod = Number(url.searchParams.get('month')) === month && Number(url.searchParams.get('year')) === year;
       const totals = {
-        totalIncome: 2500.08, totalExpenses: 25.19, balance: 2474.89,
-        totalPaid: 0, totalPending: 25.19, committedPercentage: 1,
-        expensesByCategory: [{ categoryId: 'food', categoryName: 'Alimentação', value: 25.19, color: '#820AD1' }],
+        totalIncome: 2500.08, totalExpenses: stress ? 987656821.17 : 225.19, balance: stress ? -987654321.09 : 2274.89,
+        totalPaid: 200, totalPending: 25.19, committedPercentage: 9,
+        expensesByCategory: [
+          { categoryId: 'food', categoryName: 'Alimentação', value: 25.19, color: '#820AD1' },
+          { categoryId: 'housing', categoryName: 'Moradia', value: 200, color: '#4A6B4A' },
+        ],
         incomeByCategory: [{ categoryId: 'salary', categoryName: 'Salário', value: 2500.08 }],
       };
       if (group === 'summary') {
@@ -68,8 +73,8 @@ export const test = base.extend<{
           const hasData = Number(url.searchParams.get('year')) === year;
           return reply({
             months: hasData ? Array.from({ length: 12 }, (_, index) => ({
-              ...totals,
-              totalExpenses: index + 1 === month ? totals.totalExpenses : 0,
+              ...(index + 1 === month ? totals : { totalIncome: 0, totalExpenses: 0, balance: 0, totalPaid: 0, totalPending: 0,
+                committedPercentage: 0, expensesByCategory: [], incomeByCategory: [] }),
               month: index + 1,
               year,
             })) : [],
@@ -77,7 +82,7 @@ export const test = base.extend<{
             expensesByCategory: totals.expensesByCategory, incomeByCategory: totals.incomeByCategory,
           });
         }
-        return reply({ ...totals, month, year });
+        return reply({ ...totals, month: Number(url.searchParams.get('month')), year: Number(url.searchParams.get('year')) });
       }
       if (group === 'categories') {
         if (method === 'GET') return reply(categoryList);
@@ -115,13 +120,20 @@ export const test = base.extend<{
 
     await use({
       calls,
-      signIn: async () => {
+      signIn: async (path = '/dashboard') => {
         signedIn = true;
         await page.addInitScript(() => localStorage.setItem('session_token', 'fixture-token'));
-        await page.goto('/dashboard');
-        await expect(page.getByTestId('month-next-btn')).toBeEnabled();
+        await page.goto(path);
+        await expect(page.getByTestId('nav-link-categories')).toBeVisible();
       },
       allPaid: () => { expenses[0].status = 'PAID'; },
+      stressData: () => {
+        stress = true;
+        categoryList[0].name = 'Mensalidade extraordinária de serviços, manutenção e despesas do apartamento';
+        expenses = Array.from({ length: 25 }, (_, index) => ({
+          id: 'expense-' + index, categoryId: 'food', value: '987654321.09', status: 'PENDING', recurring: true,
+        }));
+      },
     });
     expect(unexpected).toEqual([]);
   },

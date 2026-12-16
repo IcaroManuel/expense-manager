@@ -1,48 +1,55 @@
-<section>
-  <div class="flex items-start justify-between gap-3 mb-6">
-    <div>
-      <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-tight dark:text-white">Categorias</h1>
-      <p class="text-[#6B6A65] dark:text-[#a0a0a0] text-sm sm:text-base mt-1">Gerencie suas categorias de entrada e saída.</p>
-    </div>
-    <button type="button" (click)="open.set(true)" class="inline-flex shrink-0 items-center gap-2 bg-[#820AD1] dark:bg-[#6b008b] text-white hover:bg-[#9629e8] dark:hover:bg-[#820AD1] rounded-full px-4 sm:px-5 py-2.5 text-sm font-medium transition-colors">
-      <ng-icon name="lucidePlus" size="16" /> <span class="sr-only sm:not-sr-only">Adicionar</span>
-    </button>
-  </div>
-  @if (loading()) {
-    <div class="text-center py-10 text-[#6B6A65] dark:text-[#707070]">Carregando...</div>
-  } @else {
-    <div class="grid grid-cols-2 gap-3 sm:gap-6">
-      @for (group of groups(); track group.label) {
-        <div class="bg-white dark:bg-[#1a1a1a] border border-[#EAE7E1] dark:border-[#333] rounded-2xl min-w-0 p-3 sm:p-6 transition-colors">
-          <h2 class="text-[10px] uppercase tracking-wider font-medium text-[#6B6A65] dark:text-[#a0a0a0]">Categorias</h2>
-          <h3 class="font-display text-base sm:text-lg font-semibold mt-1 mb-3 sm:mb-4 dark:text-white">{{ group.label }}</h3>
-          @if (group.items.length) {
-            <ul class="space-y-2">
-              @for (cat of group.items; track cat.id) {
-                <li class="flex min-w-0 items-center justify-between gap-1 sm:gap-2 p-2 sm:p-3 bg-[#F9F8F6] dark:bg-[#2a2a2a] rounded-lg border border-[#EAE7E1] dark:border-[#333] transition-colors">
-                  <span class="min-w-0 break-words text-xs sm:text-sm font-medium text-[#1C1C19] dark:text-white">{{ cat.name }}</span>
-                  <button type="button" [attr.aria-label]="'Opções da categoria ' + cat.name" [cdkMenuTriggerFor]="actions" [cdkMenuPosition]="menuPositions" class="w-7 h-9 sm:w-8 sm:h-8 shrink-0 rounded-full hover:bg-[#EAE7E1] dark:hover:bg-[#333] flex items-center justify-center text-[#6B6A65] dark:text-[#707070] transition-colors">
-                    <ng-icon name="lucideEllipsis" size="16" />
-                  </button>
-                  <ng-template #actions>
-                    <div cdkMenu class="app-menu">
-                      <button type="button" cdkMenuItem (cdkMenuItemTriggered)="startEditing(cat)" class="app-menu-item min-h-11"><ng-icon name="lucidePencil" size="14" /> Editar nome</button>
-                      <button type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(cat)" class="app-menu-item text-[#B34A3E] dark:text-[#ff8a80]"><ng-icon name="lucideTrash2" size="14" /> Remover</button>
-                    </div>
-                  </ng-template>
-                </li>
-              }
-            </ul>
-          } @else {
-            <p class="text-xs sm:text-sm text-[#9A9892] dark:text-[#707070]">{{ group.empty }}</p>
-          }
-        </div>
-      }
-    </div>
-  }
-</section>
+<div class="max-w-3xl space-y-6">
+  <app-page-header title="Categorias" description="Organize suas entradas e saídas.">
+    <button type="button" class="app-btn size-11 shrink-0 px-0" aria-label="Adicionar categoria" (click)="create()"><ng-icon name="lucidePlus" size="20" /></button>
+  </app-page-header>
 
-<app-dialog [open]="editing() !== null" [busy]="savingName()" (dismissed)="editing.set(null)" title="Editar nome da categoria" description="Atualize o nome usado nos seus registros.">
+  @if (state().loading) {
+    <app-loading-skeleton />
+  } @else if (state().error) {
+    <app-empty-state message="Erro ao carregar categorias." [error]="true"><button class="app-cancel" type="button" (click)="reload()">Tentar novamente</button></app-empty-state>
+  } @else {
+    <div class="grid grid-cols-2 gap-3">
+      <div class="app-panel"><ng-icon name="lucideArrowDownLeft" size="18" class="text-income" /><p class="text-xl font-semibold">{{ counts().income }}</p><p class="text-xs text-muted-foreground">Categorias de entrada</p></div>
+      <div class="app-panel"><ng-icon name="lucideArrowUpRight" size="18" class="text-expense" /><p class="text-xl font-semibold">{{ counts().expense }}</p><p class="text-xs text-muted-foreground">Categorias de saída</p></div>
+    </div>
+    <app-segmented-control label="Tipo de categoria" [options]="types" [value]="type()" (selected)="select($event)" />
+    <div class="relative">
+      <ng-icon name="lucideSearch" size="18" class="pointer-events-none absolute left-3 top-3.5 text-muted-foreground" />
+      <input #search type="search" aria-label="Buscar categoria" placeholder="Buscar categoria" class="app-input pl-10" [value]="query()" (input)="query.set(search.value)" />
+    </div>
+    <section class="space-y-3">
+      <app-section-header title="Minhas categorias">
+        <button type="button" class="app-icon-btn" [attr.aria-label]="descending() ? 'Ordenar de A a Z' : 'Ordenar de Z a A'" (click)="toggleSort()">
+          <ng-icon name="lucideArrowDownUp" size="19" />
+        </button>
+      </app-section-header>
+      @if (visible().length) {
+        <ul class="divide-y divide-border rounded-2xl bg-surface px-4">
+          @for (cat of visible(); track cat.id) {
+            <li class="app-row py-2">
+              <app-category-icon [name]="cat.icon" />
+              <span class="min-w-0 flex-1 break-words font-medium">{{ cat.name }}</span>
+              <button type="button" [attr.aria-label]="'Opções da categoria ' + cat.name" [cdkMenuTriggerFor]="actions" [cdkMenuPosition]="menuPositions" class="app-icon-btn">
+                <ng-icon name="lucideEllipsis" size="19" />
+              </button>
+              <ng-template #actions>
+                <div cdkMenu class="app-menu">
+                  <button type="button" cdkMenuItem (cdkMenuItemTriggered)="startEditing(cat)" class="app-menu-item"><ng-icon name="lucidePencil" size="15" /> Editar nome</button>
+                  <button type="button" cdkMenuItem (cdkMenuItemTriggered)="deleting.set(cat)" class="app-menu-item text-expense"><ng-icon name="lucideTrash2" size="15" /> Remover</button>
+                </div>
+              </ng-template>
+            </li>
+          }
+        </ul>
+      } @else {
+        <app-empty-state [message]="query().trim() ? 'Nenhuma categoria encontrada.' : type() === 'INCOME' ? 'Nenhuma categoria de entrada criada.' : 'Nenhuma categoria de saída criada.'" />
+      }
+    </section>
+    <button type="button" class="app-btn w-full sm:w-auto" (click)="create()"><ng-icon name="lucidePlus" size="18" /> Nova categoria</button>
+  }
+</div>
+
+<app-dialog [open]="editing() !== null" [busy]="savingName()" (dismissed)="editing.set(null)" title="Editar nome da categoria" description="Atualize o nome usado nos lançamentos.">
   <form (submit)="$event.preventDefault(); saveName()" class="space-y-4">
     <div class="space-y-2">
       <label class="app-label" for="edit-category-name">Nome</label>
@@ -54,32 +61,6 @@
     </div>
   </form>
 </app-dialog>
-
-<app-dialog [open]="open()" (dismissed)="open.set(false)" title="Nova categoria" description="Crie categorias para organizar suas entradas e saídas.">
-  <form [formGroup]="form" (ngSubmit)="create()" class="space-y-4">
-    <div class="space-y-2">
-      <label class="app-label" for="category-name">Nome</label>
-      <input id="category-name" class="app-input" formControlName="name" placeholder="Ex: Salário fixo" />
-    </div>
-    <div class="space-y-2">
-      <label class="app-label" for="category-type">Tipo</label>
-      <app-select idForTrigger="category-type" [control]="form.controls.type" [options]="types" />
-    </div>
-    <div class="space-y-2">
-      <span class="app-label">Ícone</span>
-      <div class="grid grid-cols-4 gap-2">
-        @for (icon of icons; track icon.name) {
-          @let selected = form.controls.icon.value === icon.name;
-          <button type="button" (click)="form.controls.icon.setValue(icon.name)" [title]="icon.label" [attr.aria-pressed]="selected" class="flex items-center justify-center p-3 rounded-lg border-2 transition-all"
-            [class]="selected ? 'border-[#820AD1] dark:border-[#9629e8] bg-[#820AD1]/10 dark:bg-[#820AD1]/20 text-[#820AD1] dark:text-[#9629e8]' : 'border-[#EAE7E1] dark:border-[#333] hover:border-[#820AD1] dark:hover:border-[#9629e8] text-[#6B6A65] dark:text-[#a0a0a0]'">
-            <ng-icon [name]="icon.icon" size="20" />
-          </button>
-        }
-      </div>
-    </div>
-    <div class="app-dialog-footer">
-      <button type="button" (click)="open.set(false)" class="app-cancel">Cancelar</button>
-      <button type="submit" [disabled]="submitting()" class="app-save">{{ submitting() ? 'Salvando...' : 'Salvar' }}</button>
-    </div>
-  </form>
-</app-dialog>
+<app-confirmation-dialog [open]="deleting() !== null" [busy]="removing()" title="Remover categoria"
+  [description]="'Confirma a remoção de ' + (deleting()?.name ?? '') + '?'"
+  (confirmed)="remove()" (cancelled)="deleting.set(null)" />

@@ -1,0 +1,60 @@
+<div data-testid="home-root" class="space-y-6">
+  <header class="flex items-center justify-between gap-3 lg:hidden">
+    <div class="app-brand">dividão<span>.</span></div>
+    <app-profile-link />
+  </header>
+
+  <div class="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="min-w-0 space-y-4">
+      <app-page-header title="Visão geral" description="Acompanhe suas finanças." />
+      @if (summary().loading) {
+        <app-loading-skeleton />
+      } @else if (summary().value; as value) {
+        <app-balance-card [summary]="value" [month]="monthNames[reference.month - 1]" />
+      } @else {
+        <app-empty-state message="Erro ao consultar o saldo previsto." [error]="true">
+          <button type="button" class="app-cancel" (click)="launches.refresh()">Tentar novamente</button>
+        </app-empty-state>
+      }
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        <button type="button" class="app-panel flex min-h-16 flex-col items-center justify-center gap-2 px-1 text-xs font-semibold hover:bg-surface-secondary" (click)="add('income')">
+          <ng-icon name="lucideArrowDownLeft" size="20" class="text-income" /> Nova entrada
+        </button>
+        <button type="button" class="app-panel flex min-h-16 flex-col items-center justify-center gap-2 px-1 text-xs font-semibold hover:bg-surface-secondary" (click)="add('expense')">
+          <ng-icon name="lucideArrowUpRight" size="20" class="text-expense" /> Nova saída
+        </button>
+        <a routerLink="/analytics" class="app-panel flex min-h-16 flex-col items-center justify-center gap-2 px-1 text-xs font-semibold hover:bg-surface-secondary">
+          <ng-icon name="lucideChartNoAxesCombined" size="20" class="text-information" /> Análises
+        </a>
+      </div>
+    </div>
+    <section id="faturas" class="min-w-0 space-y-3">
+      <app-section-header title="Minhas faturas">
+        <app-select mode="year" label="Ano das faturas" [options]="years" [value]="year()" (selected)="year.set($event)" />
+      </app-section-header>
+      @if (invoices().loading) {
+        <app-loading-skeleton />
+      } @else if (invoices().error) {
+        <app-empty-state message="Erro ao consultar as faturas." [error]="true"><button type="button" class="app-cancel" (click)="launches.refresh()">Tentar novamente</button></app-empty-state>
+      } @else {
+        <ul class="space-y-2">
+          @for (invoice of invoices().items; track invoice.month) {
+            <li>
+              <a class="app-panel app-row py-3 hover:bg-surface-secondary" routerLink="/dashboard" [queryParams]="{ year: invoice.year, month: invoice.month }">
+                <span class="app-category-icon"><ng-icon name="lucideCalendarDays" size="18" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold">{{ monthNames[invoice.month - 1] }}</span>
+                  @if (isCurrent(invoice.year, invoice.month)) { <span class="block text-xs text-information">Mês atual</span> }
+                </span>
+                <span class="text-right"><app-money class="app-money-small block" [value]="invoice.balance" /><span class="text-xs text-muted-foreground">{{ invoice.year }}</span></span>
+                <ng-icon name="lucideChevronRight" size="16" class="text-muted-foreground" />
+              </a>
+            </li>
+          } @empty {
+            <li><app-empty-state message="Nenhuma fatura encontrada para este ano." /></li>
+          }
+        </ul>
+      }
+    </section>
+  </div>
+</div>

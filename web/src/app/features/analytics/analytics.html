@@ -1,70 +1,93 @@
-<div class="space-y-8">
-  <div class="flex items-end justify-between gap-3 sm:gap-4">
-    <div>
-      <p class="text-[10px] uppercase tracking-widest text-[#9A9892] dark:text-[#707070] font-medium">Análise</p>
-      <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight mt-1 dark:text-white">Visão anual</h1>
+<div class="space-y-6" data-testid="analytics-root">
+  <app-page-header title="Análises" description="Entenda para onde vai seu dinheiro." />
+
+  <section class="space-y-3 md:max-w-lg" aria-label="Filtros">
+    <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-surface px-3 py-1">
+      <ng-icon name="lucideCalendarDays" size="18" class="text-information" />
+      @if (scale() === 'month') {
+        <app-select mode="period" label="Mês das análises" [value]="'' + month()" [options]="months" (selected)="selectMonth($event)" />
+      } @else if (scale() === 'quarter') {
+        <app-select mode="period" label="Trimestre das análises" [value]="'' + quarterStart()" [options]="quarters" (selected)="selectMonth($event)" />
+      }
+      <app-select mode="year" idForTrigger="analytics-year" label="Ano das análises" [value]="year()" [options]="years" (selected)="year.set($event)" />
     </div>
-    <div class="flex shrink-0 items-center gap-1 sm:gap-2 bg-white dark:bg-[#1a1a1a] border border-[#EAE7E1] dark:border-[#333] rounded-2xl px-2 sm:px-4 py-2.5">
-      <label for="analytics-year" class="sr-only sm:not-sr-only text-sm text-[#6B6A65] dark:text-[#a0a0a0]">Ano:</label>
-      <app-select mode="year" idForTrigger="analytics-year" [value]="year()" [options]="years" (selected)="year.set($event)" />
-    </div>
-  </div>
+    <app-segmented-control label="Agrupamento das análises" [options]="scales" [value]="scale()" (selected)="scale.set($event)" />
+  </section>
+
   @if (state().loading) {
-    <div class="flex items-center justify-center py-32 text-[#9A9892] dark:text-[#707070] gap-2"><ng-icon name="lucideLoaderCircle" size="20" class="animate-spin" /> <span class="text-sm">Carregando dados do ano...</span></div>
-  } @else if (annual(); as data) {
-    <div class="grid grid-cols-1 min-[400px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-      @for (card of cards(data); track card.label) {
-        <div class="bg-white dark:bg-[#1a1a1a] border border-[#EAE7E1] dark:border-[#333] rounded-2xl p-3 sm:p-5 transition-colors">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <div class="text-[10px] uppercase tracking-wider text-[#6B6A65] dark:text-[#a0a0a0] font-medium">{{ card.label }}</div>
-              <div class="mt-2 font-display text-base sm:text-xl font-semibold tracking-tight break-all dark:text-white">
-                {{ card.value }}
-                @if (card.sub) { <span class="block text-sm font-normal text-[#6B6A65] dark:text-[#a0a0a0] mt-0.5">{{ card.sub }}</span> }
-              </div>
-            </div>
-            <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 dark:opacity-90" [class]="card.accent"><ng-icon [name]="card.icon" size="15" /></div>
-          </div>
+    <app-loading-skeleton />
+  } @else if (state().error) {
+    <app-empty-state message="Não foi possível consultar as análises." [error]="true">
+      <button class="app-cancel" type="button" (click)="launches.refresh()">Tentar novamente</button>
+    </app-empty-state>
+  } @else {
+    @let data = view();
+    @if (data.active.length) {
+      <section class="app-panel space-y-3">
+        <h2>Resultado financeiro</h2>
+        <app-money [value]="data.balance" class="app-money-hero block" />
+        @if (data.comparison !== null) {
+          <p class="text-xs" [class]="data.comparison < 0 ? 'text-expense' : 'text-income'">
+            {{ data.comparison > 0 ? '+' : '' }}{{ data.comparison.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) }}% em relação ao período anterior
+          </p>
+        }
+        @defer (on viewport) {
+          <app-annual-chart [months]="data.history" kind="area" />
+        } @placeholder {
+          <div class="h-40"></div>
+        }
+        @if (scale() === 'month') {
+          <p class="text-xs text-muted-foreground">Saldos das faturas dos últimos seis meses até o mês selecionado.</p>
+        }
+      </section>
+      <div class="grid grid-cols-2 gap-2 sm:gap-3">
+        <app-financial-summary-card label="Entradas" [value]="data.income" icon="lucideArrowDownLeft" tone="text-income" />
+        <app-financial-summary-card label="Saídas" [value]="data.expenses" icon="lucideArrowUpRight" tone="text-expense" />
+      </div>
+      @if (data.mostExpensive; as worst) {
+        <div class="app-panel flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="text-sm">Mês mais caro</h2><p class="text-muted-foreground">{{ months[worst.month - 1].label }}</p></div>
+          <app-money class="font-semibold" [value]="worst.totalExpenses" />
         </div>
       }
-    </div>
-    <section class="app-panel">
-      <div class="mb-6">
-        <div class="text-eyebrow dark:text-[#a0a0a0]">Evolução</div>
-        <h2 class="font-display text-xl font-semibold tracking-tight mt-1 dark:text-white">Gastos × Saldo mês a mês</h2>
-      </div>
-      @defer (on viewport) {
-        <app-annual-chart [months]="data.months" />
-      } @placeholder {
-        <div class="h-[260px] sm:h-[300px]"></div>
-      }
-    </section>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      @for (group of groups(data); track group.title) {
-        <section class="app-panel">
-          <div class="mb-6">
-            <div class="text-eyebrow dark:text-[#a0a0a0]">Composição</div>
-            <h2 class="font-display text-xl font-semibold tracking-tight mt-1 dark:text-white">{{ group.title }}</h2>
-          </div>
-          <div class="space-y-3">
-            @for (bucket of group.buckets; track bucket.categoryId) {
-              @let share = percent(bucket.value, group.total);
-              <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex sm:gap-4">
-                <div class="min-w-0 break-words sm:w-36 text-xs sm:text-sm font-medium text-[#1C1C19] dark:text-white shrink-0">{{ bucket.categoryName ?? bucket.categoryId }}</div>
-                <div class="col-start-1 row-start-2 min-w-0 sm:flex-1 h-2.5 rounded-full bg-[#EAE7E1] dark:bg-[#333] overflow-hidden">
-                  <div class="h-full rounded-full transition-all duration-700" [style.width.%]="share" [style.background]="group.income ? incomeColor($index) : bucket.color ?? '#9A9892'"></div>
-                </div>
-                <div class="text-xs sm:text-sm tabular-nums font-semibold text-[#1C1C19] dark:text-white sm:w-28 text-right shrink-0">{{ formatBRL(bucket.value) }}</div>
-                <div class="text-xs text-[#9A9892] dark:text-[#707070] col-start-2 row-start-2 sm:w-10 text-right shrink-0">{{ share.toFixed(1) }}%</div>
-              </div>
-            } @empty {
-              <div class="text-sm text-[#9A9892] dark:text-[#707070] py-6 text-center">{{ group.empty }} {{ year() }}.</div>
+      <div class="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+        <section class="app-panel space-y-4">
+          <h2>Despesas por categoria</h2>
+          @if (data.outflow.length) {
+            @defer (on viewport) {
+              <app-spending-chart [buckets]="data.outflow" [total]="data.expenses" />
+            } @placeholder {
+              <div class="h-44"></div>
             }
-          </div>
+          } @else {
+            <p class="py-4 text-muted-foreground">Nenhuma despesa neste período.</p>
+          }
         </section>
+        <section class="app-panel space-y-3">
+          <h2>Comparativo mensal</h2>
+          @defer (on viewport) {
+            <app-annual-chart [months]="data.history" kind="bar" />
+          } @placeholder {
+            <div class="h-40"></div>
+          }
+        </section>
+      </div>
+      @if (data.inflow.length) {
+        <details class="app-panel">
+          <summary class="cursor-pointer py-2 font-semibold">Entradas por categoria</summary>
+          <ul class="divide-y divide-border">
+            @for (item of data.inflow; track item.categoryId) {
+              <li class="app-row justify-between py-2">
+                <span class="min-w-0 break-words">{{ item.categoryName }}</span>
+                <div class="shrink-0 text-right"><app-money class="app-money-small" [value]="item.value" />
+                  <span class="block text-xs text-muted-foreground">{{ percent(item.value, data.income).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) }}%</span></div>
+              </li>
+            }
+          </ul>
+        </details>
       }
-    </div>
-  } @else {
-    <div class="flex items-center justify-center py-32 text-[#9A9892] dark:text-[#707070] text-sm">Nenhum dado encontrado para {{ year() }}.</div>
+    } @else {
+      <app-empty-state message="Nenhuma movimentação encontrada para este período." />
+    }
   }
 </div>

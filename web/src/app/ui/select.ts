@@ -30,7 +30,7 @@ export interface SelectOption<T extends string = string> { value: T; label: stri
         [sideOffset]="8" [align]="mode() === 'period' ? 'center' : 'start'" scrollStrategy="reposition">
         <button brnSelectTrigger type="button" [id]="idForTrigger() || generatedId" [attr.data-testid]="testId()"
           [attr.aria-label]="label()" [class]="mode() === 'period' ? 'helm-select-period' : mode() === 'year' ? 'helm-select-year' : 'helm-select-trigger'">
-          <span>{{ display(value()) }}</span>
+          <span class="truncate">{{ display(value()) }}</span>
           <ng-icon name="lucideChevronDown" size="14" class="shrink-0 opacity-50 transition-transform" />
         </button>
         <hlm-select-content *hlmSelectPortal class="helm-select-content" [class.helm-select-period-content]="mode() !== 'form'">

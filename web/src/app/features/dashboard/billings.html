@@ -1,52 +1,20 @@
-<section class="app-panel h-max">
-  <div class="flex items-center justify-between">
-    <div>
-      <div class="text-eyebrow dark:text-[#a0a0a0]">Faturamento</div>
-      <h2 class="font-display text-xl sm:text-2xl font-semibold mt-1 tracking-tight dark:text-white">Entradas do mês</h2>
-      <div class="text-sm text-[#6B6A65] dark:text-[#a0a0a0] mt-1">Total: <span class="font-medium text-[#1C1C19] dark:text-white">{{ formatBRL(total()) }}</span></div>
-    </div>
-    <button type="button" data-testid="add-billing-btn" (click)="open.set(true)" class="inline-flex items-center gap-2 bg-[#5a8c5e] dark:bg-[#4a7c4e] text-white hover:bg-[#6b9d6f] dark:hover:bg-[#5a8c5e] rounded-full px-4 sm:px-5 py-2.5 text-sm font-medium transition-colors">
-      <ng-icon name="lucidePlus" size="16" /> <span class="sr-only sm:not-sr-only">Adicionar</span>
-    </button>
-  </div>
-  <ul data-testid="billing-list" class="mt-6 divide-y divide-[#EAE7E1] dark:divide-[#333]">
-    @for (entry of store.billings(); track entry.id) {
-      <li [attr.data-testid]="'billing-item-' + entry.id" class="py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 animate-fade-up">
-        <div class="flex flex-1 items-center gap-2 sm:gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 bg-[#EDF2ED] text-[#4A6B4A] dark:bg-[#1a3a1e] dark:text-[#5a8c5e]"><ng-icon name="lucideDollarSign" size="16" /></div>
-          <div class="min-w-0">
-            <div class="font-medium text-[#1C1C19] dark:text-white truncate text-sm sm:text-base">{{ name(entry.categoryId) }}</div>
-            <div class="break-words text-xs text-[#6B6A65] dark:text-[#707070] uppercase tracking-wider">{{ entry.recurring ? 'Recorrente' : 'Avulso' }}{{ entry.description ? ' · ' + entry.description : '' }}</div>
-          </div>
-        </div>
-        <div class="flex shrink-0 items-center gap-2 sm:gap-3">
-          <div class="entry-value">{{ formatBRL(entry.value) }}</div>
-          <button type="button" [attr.data-testid]="'billing-delete-' + entry.id" aria-label="Opções" [cdkMenuTriggerFor]="actions"
-            [cdkMenuPosition]="menuPositions" class="entry-actions"><ng-icon name="lucideEllipsis" size="16" /></button>
-          <ng-template #actions>
-            <div cdkMenu class="app-menu w-56">
-              <button type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(entry, 'month')" class="app-menu-item"><ng-icon name="lucideTrash2" size="14" /> Remover deste mês</button>
-              @if (entry.recurring) {
-                <button type="button" cdkMenuItem (cdkMenuItemTriggered)="remove(entry, 'all')" [attr.data-testid]="'billing-delete-all-' + entry.id" class="app-menu-item text-[#B34A3E] dark:text-[#ff8a80]"><ng-icon name="lucideTrash2" size="14" /> Remover recorrência</button>
-              }
-            </div>
-          </ng-template>
-        </div>
-      </li>
-    } @empty {
-      <li class="py-10 text-center text-sm text-[#9A9892] dark:text-[#707070]">Nenhuma entrada registrada neste mês.</li>
-    }
-  </ul>
-</section>
-<app-summary-cards [summary]="store.summary()" [previous]="store.previous()" />
-
-<app-dialog [open]="open()" (dismissed)="close()" testId="billing-modal" width="sm:max-w-[440px]" [closeOutside]="false"
-  title="Nova entrada" description="Registre suas entradas selecionando uma categoria e marcando se é recorrente.">
+<app-dialog [open]="true" [busy]="submitting()" (dismissed)="launches.close()" testId="billing-modal"
+  [closeOutside]="false" [title]="request().entry ? 'Editar entrada' : 'Nova entrada'"
+  description="Registre suas entradas e indique se são recorrentes.">
   <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
-    <div class="space-y-2">
-      <label class="app-label" for="billing-category">Categoria</label>
-      <app-select idForTrigger="billing-category" testId="billing-type-select" placeholder="Selecione uma categoria" [control]="form.controls.categoryId" [options]="options()" />
-    </div>
+    @if (request().flexible) {
+      <app-month-selector [period]="period()" [firstYear]="period().year - 5" (selected)="period.set($event)" />
+    } @else {
+      <p class="text-xs text-muted-foreground">{{ months[period().month - 1] }} de {{ period().year }}</p>
+    }
+    @if (!request().entry) {
+      <div class="space-y-2">
+        <label class="app-label" for="billing-category">Categoria</label>
+        <app-select idForTrigger="billing-category" testId="billing-type-select" placeholder="Selecione uma categoria" [control]="form.controls.categoryId" [options]="options()" />
+        @if (catalog().loading) { <p class="text-xs text-muted-foreground">Carregando categorias…</p> }
+        @else if (catalog().error) { <p role="alert" class="text-xs text-expense">Erro ao carregar categorias.</p> }
+      </div>
+    }
     <div class="space-y-2">
       <label class="app-label" for="billing-value">Valor (R$)</label>
       <input id="billing-value" data-testid="billing-value-input" class="app-input" formControlName="value" inputmode="decimal" placeholder="0,00"
@@ -56,13 +24,16 @@
       <label class="app-label" for="billing-description">Descrição (opcional)</label>
       <input id="billing-description" class="app-input" formControlName="description" placeholder="Ex: Bônus, extra..." />
     </div>
-    <div class="flex items-center gap-2">
-      <input id="billing-recurring" type="checkbox" formControlName="recurring" class="w-4 h-4 rounded border-[#EAE7E1] cursor-pointer" />
-      <label class="app-label cursor-pointer" for="billing-recurring">Recorrente mensalmente</label>
-    </div>
+    @if (!request().entry) {
+      <label for="billing-recurring" class="flex min-h-11 cursor-pointer items-center gap-3">
+        <input id="billing-recurring" type="checkbox" formControlName="recurring" class="size-4 accent-primary" /> Recorrente mensalmente
+      </label>
+    }
     <div class="app-dialog-footer">
-      <button type="button" data-testid="billing-cancel-btn" (click)="close()" class="app-cancel">Cancelar</button>
-      <button type="submit" data-testid="billing-submit-btn" [disabled]="submitting()" class="app-save-income">{{ submitting() ? 'Salvando...' : 'Salvar' }}</button>
+      <button type="button" data-testid="billing-cancel-btn" [disabled]="submitting()" (click)="launches.close()" class="app-cancel">Cancelar</button>
+      <button type="submit" data-testid="billing-submit-btn" [disabled]="submitting() || (!request().entry && catalog().loading)" class="app-save">
+        {{ submitting() ? 'Salvando...' : request().entry ? 'Atualizar' : 'Salvar' }}
+      </button>
     </div>
   </form>
 </app-dialog>

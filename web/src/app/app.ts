@@ -12,17 +12,17 @@ import { Theme } from './core/theme';
   template: `
     <router-outlet />
     @if (restoring()) {
-      <div role="status" class="fixed inset-0 z-50 flex items-center justify-center bg-[#F9F8F6] dark:bg-[#0f0f0f]">Carregando...</div>
+      <div role="status" class="fixed inset-0 z-50 flex items-center justify-center bg-background">Carregando...</div>
     }
     @if (update.ready()) {
-      <div role="status" class="fixed bottom-6 left-6 z-[1200] flex flex-wrap items-center gap-3 rounded-xl border border-[#EAE7E1] bg-white px-4 py-3 text-sm shadow-md dark:border-[#333] dark:bg-[#1a1a1a] dark:text-white">
+      <div role="status" class="app-toast-position fixed left-4 z-[1200] flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm">
         Nova versão disponível.
         <button type="button" class="app-save-income" (click)="update.reload()">Atualizar</button>
       </div>
     }
-    <div aria-live="polite" class="fixed bottom-6 right-6 z-[1200] flex w-[min(356px,calc(100vw-3rem))] flex-col gap-2">
+    <div aria-live="polite" class="app-toast-position pointer-events-none fixed right-4 z-[1200] flex w-[min(356px,calc(100vw-2rem))] flex-col gap-2">
       @for (item of notifications.items(); track item.id) {
-        <div class="rounded-lg border border-[#EAE7E1] bg-white p-4 text-sm text-[#1C1C19] shadow-lg dark:border-[#333] dark:bg-[#1a1a1a] dark:text-white">
+        <div class="rounded-xl border border-border bg-surface p-4 shadow-sm">
           <span aria-hidden="true" class="mr-2">{{ item.kind === 'success' ? '✓' : '!' }}</span>{{ item.text }}
         </div>
       }
