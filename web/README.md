@@ -1,36 +1,19 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Dividão Web
 
-## Getting Started
+Front-end Angular PWA publicado na Vercel. A aplicação acessa a API no Render.
 
-First, run the development server:
+## Desenvolvimento
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Requer Node.js 24. Na pasta `web`, execute `npm install --workspaces=false` e `npm run dev`. O front abre em `http://localhost:3000` e usa `http://localhost:3333` como URL padrão da API.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Defina `NG_APP_BACKEND_URL` no ambiente antes do build para usar outra API. O build também aceita `NEXT_PUBLIC_BACKEND_URL`, a variável do front anterior. Informe a URL pública do serviço sem o sufixo `/api`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Produção e testes
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `npm run build` gera a aplicação estática em `dist/browser`.
+- `npm start` serve o build de produção localmente, com fallback para as rotas Angular.
+- `npm run lint` executa o ESLint.
+- `npm test` executa os testes unitários e de componente.
+- `npm run test:e2e` executa os fluxos no Playwright com uma API simulada. Instale o navegador com `npx playwright install chromium` se necessário.
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Na Vercel, configure a raiz do projeto como `web`, o preset Angular e a URL da API. O service worker é habilitado no build de produção. Ele guarda arquivos da aplicação e sinaliza quando há uma nova versão. Os dados financeiros são consultados na API online.

@@ -1,0 +1,22 @@
+<div data-testid="auth-callback-page" class="min-h-screen flex items-center justify-center bg-[#F9F8F6] text-[#1C1C19] p-6">
+  <div class="max-w-md w-full text-center">
+    <div class="w-12 h-12 rounded-2xl bg-[#2D4238] text-white mx-auto flex items-center justify-center mb-4">
+      <ng-icon name="lucideWallet" size="20" />
+    </div>
+    @if (error(); as message) {
+      <div data-testid="auth-callback-error" class="rounded-2xl bg-[#F9EBEA] border border-[#B34A3E]/30 p-5 text-left">
+        <div class="flex items-center gap-2 text-[#B34A3E] font-display font-semibold">
+          <ng-icon name="lucideCircleAlert" size="18" /> Acesso negado
+        </div>
+        <p class="text-[#6B6A65] text-sm mt-2">{{ message }}</p>
+        <button data-testid="auth-callback-back-btn" (click)="back()" class="mt-4 inline-flex items-center justify-center bg-[#2D4238] text-white hover:bg-[#3C5749] rounded-full px-5 py-2 text-sm font-medium transition-colors">
+          Voltar para o login
+        </button>
+      </div>
+    } @else {
+      <h1 class="font-display text-2xl font-semibold tracking-tight">Autenticando…</h1>
+      <p class="text-[#6B6A65] mt-2 text-sm">Estamos validando sua sessão. Só vai um instante.</p>
+      <div class="mt-6 inline-block h-1 w-24 bg-[#EAE7E1] overflow-hidden rounded-full"><div class="h-full w-1/2 bg-[#2D4238] animate-pulse"></div></div>
+    }
+  </div>
+</div>

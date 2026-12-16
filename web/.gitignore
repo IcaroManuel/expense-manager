@@ -7,10 +7,6 @@ package-lock.json
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
-
 # production
 /build
 
@@ -37,6 +33,13 @@ pnpm-lock.yaml
 
 # typescript e linters
 *.tsbuildinfo
-next-env.d.ts
 .eslintcache
 .stylelintcache
+
+/.angular/
+/out-tsc/
+/src/app/backend-url.generated.ts
+/playwright-report/
+/test-results/
+
+/.nx/

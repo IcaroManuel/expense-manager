@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "angular",
+  "installCommand": "npm install --workspaces=false",
+  "outputDirectory": "dist/browser",
+  "rewrites": [
+    { "source": "/", "destination": "/index.html" },
+    { "source": "/(login|auth-callback|dashboard|categories|analytics)", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/(ngsw.json|ngsw-worker.js|manifest.webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}
