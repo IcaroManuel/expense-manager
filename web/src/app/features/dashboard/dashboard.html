@@ -53,7 +53,14 @@
     </div>
 
     <section class="space-y-3">
-      <app-section-header title="Movimentações" />
+      <app-section-header title="Movimentações">
+        <button type="button" class="app-btn ml-auto shrink-0 px-3 whitespace-nowrap" aria-label="Adicionar nova movimentação"
+          [attr.data-testid]="tab() === 'income' ? 'add-billing-btn' : 'add-expense-btn'" (click)="openNew()">
+          <ng-icon name="lucidePlus" size="16" aria-hidden="true" />
+          <span class="min-[390px]:hidden">Adicionar</span>
+          <span class="hidden min-[390px]:inline">Nova movimentação</span>
+        </button>
+      </app-section-header>
       <app-segmented-control label="Tipo de movimentação" [options]="tabs" [value]="tab()" (selected)="selectTab($event)" />
 
       @if (tab() === 'income') {
@@ -124,23 +131,23 @@
         }
       }
 
-      <button type="button" class="app-btn w-full sm:w-auto" [attr.data-testid]="tab() === 'income' ? 'add-billing-btn' : 'add-expense-btn'" (click)="openNew()">
-        <ng-icon name="lucidePlus" size="18" /> Nova movimentação
-      </button>
     </section>
   }
 </section>
 
 @if (deleting(); as movement) {
-  <app-dialog [open]="true" title="Excluir lançamento?" description="Confirme a remoção deste lançamento." [busy]="busy()" (dismissed)="deleting.set(null)">
-    <div class="app-dialog-footer">
-      <button type="button" class="app-cancel" [disabled]="busy()" (click)="deleting.set(null)">Cancelar</button>
-      @if (movement.entry.recurring) {
-        <button type="button" class="app-cancel" [disabled]="busy()" (click)="remove('month')">Somente neste mês</button>
-        <button type="button" class="app-btn bg-expense text-background hover:bg-expense" [disabled]="busy()" (click)="remove('all')">Todos os meses</button>
-      } @else {
+  <app-dialog [open]="true" title="Excluir lançamento?" description="Confirme a remoção deste lançamento."
+    [busy]="busy()" [focusTarget]="movement.entry.recurring ? 'button[aria-label=Fechar]' : 'first-tabbable'" (dismissed)="deleting.set(null)">
+    @if (movement.entry.recurring) {
+      <div class="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
+        <button type="button" class="app-cancel px-2 text-xs sm:px-4 sm:text-sm" [disabled]="busy()" (click)="remove('month')">Somente neste mês</button>
+        <button type="button" class="app-btn bg-expense px-2 text-xs text-background hover:bg-expense sm:px-4 sm:text-sm" [disabled]="busy()" (click)="remove('all')">Todos os meses</button>
+      </div>
+    } @else {
+      <div class="app-dialog-footer">
+        <button type="button" class="app-cancel" [disabled]="busy()" (click)="deleting.set(null)">Cancelar</button>
         <button type="button" class="app-btn bg-expense text-background hover:bg-expense" [disabled]="busy()" (click)="remove('month')">Remover</button>
-      }
-    </div>
+      </div>
+    }
   </app-dialog>
 }

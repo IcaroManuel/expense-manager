@@ -43,8 +43,9 @@ export class Session {
     this.setUser(user);
   }
 
-  async exchange(sessionId: string) {
-    const user = await this.backend.post<User>('/auth/session', { session_id: sessionId });
+  async completeFirstAccess(token: string, password: string) {
+    const user = await this.backend.post<User>('/auth/set-initial-password', { token, password });
+    tokenStorage.set(user.token ?? null);
     this.setUser(user);
   }
 

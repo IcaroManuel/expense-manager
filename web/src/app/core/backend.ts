@@ -26,7 +26,7 @@ export const sessionInterceptor: HttpInterceptorFn = (request, next) => {
   })).pipe(catchError((error: HttpErrorResponse) => {
     if (error.status === 401 && tokenStorage.get() === token) {
       tokenStorage.set(null);
-      if (location.pathname !== '/login' && !location.hash.includes('session_id=')) {
+      if (!['/login', '/auth-callback'].includes(location.pathname)) {
         void router.navigateByUrl('/login', { replaceUrl: true });
       }
     }

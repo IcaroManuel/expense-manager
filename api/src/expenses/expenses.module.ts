@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
+import { EventHub } from '../common/patterns/event-hub';
+import { RecurrenceSkipRepository } from '../common/repositories/recurrence-skip.repository';
+import { ExpenseRepository } from './expense.repository';
 import { ExpensesController } from './expenses.controller';
 import { ExpensesService } from './expenses.service';
-import { ExpenseRepository } from './expense.repository';
-import { RecurrenceSkipRepository } from 'src/common/repositories/recurrence-skip.repository';
-import { EventHub } from 'src/common/patterns/event-hub';
-import { AuthModule } from 'src/auth/auth.module';
 
 @Module({
   imports: [AuthModule],
@@ -12,8 +12,7 @@ import { AuthModule } from 'src/auth/auth.module';
   providers: [
     ExpensesService,
     ExpenseRepository,
-    { provide: 'EXPENSE_REPOSITORY', useClass: ExpenseRepository },
-    { provide: 'SKIP_REPOSITORY', useClass: RecurrenceSkipRepository },
+    RecurrenceSkipRepository,
     EventHub,
   ],
   exports: [ExpensesService],

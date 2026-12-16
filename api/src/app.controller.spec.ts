@@ -15,8 +15,8 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('identifica a API do Dividão', () => {
+      expect(appController.getHello()).toEqual({ message: 'Dividão API' });
     });
   });
 });

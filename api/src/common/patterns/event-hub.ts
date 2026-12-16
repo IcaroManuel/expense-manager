@@ -19,10 +19,10 @@ export class EventHub {
     for (const obs of this.observers) {
       try {
         obs.update(event);
-      } catch (error: any) {
+      } catch (error: unknown) {
         this.logger.error(
           `Observer failed for event ${event.name}`,
-          error.stack,
+          error instanceof Error ? error.stack : undefined,
         );
       }
     }

@@ -57,6 +57,16 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Primeiro acesso de contas legadas
+
+Confirme a identidade do titular e a posse do e-mail cadastrado antes de emitir um link para uma conta que ainda não tem senha. Compile a API, configure `DATABASE_URL`, `JWT_SECRET` e `APP_PUBLIC_URL` para o mesmo ambiente e execute o comando administrativo abaixo.
+
+```bash
+npm run auth:first-access -- pessoa@example.com
+```
+
+Entregue o link somente ao titular verificado. O link expira em 20 minutos e só permite definir a senha uma vez.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

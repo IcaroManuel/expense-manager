@@ -1,70 +1,68 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { Period } from '../input';
 import { PrismaService } from '../../prisma/prisma.service';
-import { IRecurrenceSkipRepository } from '../../billings/billings.service';
+
+type Kind = 'billing' | 'expense';
 
 @Injectable()
-export class RecurrenceSkipRepository implements IRecurrenceSkipRepository {
+export class RecurrenceSkipRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async addSkip(
     userId: string,
-    entityKind: string,
+    entityKind: Kind,
     entityId: string,
-    year: number,
-    month: number,
-  ): Promise<void> {
-    await this.prisma.recurrenceSkip.upsert({
-      where: {
-        userId_entityKind_entityId_year_month: {
-          userId,
-          entityKind,
-          entityId,
-          year,
-          month,
-        },
-      },
+    period: Period,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const key = { userId, entityKind, entityId, ...period };
+    await db.recurrenceSkip.upsert({
+      where: { userId_entityKind_entityId_year_month: key },
       update: {},
-      create: {
-        userId,
-        entityKind,
-        entityId,
-        year,
-        month,
-      },
-    });
-  }
-
-  async removeSkip(
-    userId: string,
-    entityKind: string,
-    entityId: string,
-    year: number,
-    month: number,
-  ): Promise<void> {
-    await this.prisma.recurrenceSkip.deleteMany({
-      where: { userId, entityKind, entityId, year, month },
+      create: key,
     });
   }
 
   async listForMonth(
     userId: string,
-    entityKind: string,
-    year: number,
-    month: number,
-  ): Promise<string[]> {
-    const skips = await this.prisma.recurrenceSkip.findMany({
-      where: { userId, entityKind, year, month },
+    entityKind: Kind,
+    period: Period,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const rows = await db.recurrenceSkip.findMany({
+      where: { userId, entityKind, ...period },
       select: { entityId: true },
     });
-    return skips.map((skip: { entityId: string }) => skip.entityId);
+    return new Set(rows.map((row) => row.entityId));
+  }
+
+  async listForYear(
+    userId: string,
+    entityKind: Kind,
+    year: number,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const skips = await db.recurrenceSkip.findMany({
+      where: { userId, entityKind, year },
+      select: { month: true, entityId: true },
+    });
+    const months = new Map<number, Set<string>>();
+    for (const { month, entityId } of skips) {
+      const ids = months.get(month) ?? new Set<string>();
+      ids.add(entityId);
+      months.set(month, ids);
+    }
+    return months;
   }
 
   async deleteAllForEntity(
     userId: string,
-    entityKind: string,
+    entityKind: Kind,
     entityId: string,
-  ): Promise<void> {
-    await this.prisma.recurrenceSkip.deleteMany({
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    await db.recurrenceSkip.deleteMany({
       where: { userId, entityKind, entityId },
     });
   }

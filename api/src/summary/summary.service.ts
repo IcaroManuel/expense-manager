@@ -1,168 +1,145 @@
 import { Injectable } from '@nestjs/common';
 import { BillingsService } from '../billings/billings.service';
-import { ExpensesService } from '../expenses/expenses.service';
 import { CategoriesService } from '../categories/categories.service';
+import { reais } from '../common/money';
 import {
-  SumValueStrategy,
-  FilteredSumStrategy,
+  CategoryInfo,
   CommittedPercentageStrategy,
-  GroupByTypeStrategy,
+  FilteredSumStrategy,
   GroupByCategoryStrategy,
+  GroupByTypeStrategy,
+  MonetaryEntry,
+  SumValueStrategy,
 } from '../common/patterns/strategies';
-
-export interface MonthSummary {
-  year: number;
-  month: number;
-  totalIncome: number;
-  totalExpenses: number;
-  totalPaid: number;
-  totalPending: number;
-  balance: number;
-  committedPercentage: number;
-  expensesByType: any[];
-  incomeByType: any[];
-  expensesByCategory: any[];
-  incomeByCategory: any[];
-}
-
-export interface AnnualSummary {
-  year: number;
-  months: MonthSummary[];
-  totals: {
-    totalIncome: number;
-    totalExpenses: number;
-    balance: number;
-    bestMonth: number | null;   // mês com menor gasto
-    worstMonth: number | null;  // mês com maior gasto
-  };
-  expensesByType: { type: string; value: number }[];
-  expensesByCategory: { categoryId: string; categoryName: string; value: number; color: string }[];
-  incomeByCategory: { categoryId: string; categoryName: string; value: number; color: string }[];
-  topExpenseMonth: number | null;
-}
+import { ExpensesService } from '../expenses/expenses.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class SummaryService {
   private readonly sumStrategy = new SumValueStrategy();
-  private readonly sumPaidStrategy = new FilteredSumStrategy('status', 'PAID');
-  private readonly sumPendingStrategy = new FilteredSumStrategy('status', 'PENDING');
+  private readonly sumPaidStrategy = new FilteredSumStrategy('PAID');
+  private readonly sumPendingStrategy = new FilteredSumStrategy('PENDING');
   private readonly committedStrategy = new CommittedPercentageStrategy();
   private readonly groupByTypeStrategy = new GroupByTypeStrategy();
   private readonly groupByCategoryStrategy = new GroupByCategoryStrategy();
 
   constructor(
-    private readonly billingsService: BillingsService,
-    private readonly expensesService: ExpensesService,
-    private readonly categoriesService: CategoriesService,
+    private readonly billings: BillingsService,
+    private readonly expenses: ExpensesService,
+    private readonly categories: CategoriesService,
+    private readonly prisma: PrismaService,
   ) {}
 
-  async forMonth(userId: string, year: number, month: number): Promise<MonthSummary> {
-    const [billings, expenses, categories] = await Promise.all([
-      this.billingsService.listForMonth(userId, year, month),
-      this.expensesService.listForMonth(userId, year, month),
-      this.categoriesService.list(userId),
-    ]);
+  async forMonth(userId: string, year: number, month: number) {
+    const [billings, expenses, categories] = await this.prisma.$transaction(
+      (db) =>
+        Promise.all([
+          this.billings.listForMonth(userId, year, month, db),
+          this.expenses.listForMonth(userId, year, month, db),
+          this.categories.list(userId, db),
+        ]),
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return this.summarize(year, month, billings, expenses, categories).wire;
+  }
 
-    const totalIncome = this.sumStrategy.calculate(billings);
-    const totalExpenses = this.sumStrategy.calculate(expenses);
-    const totalPaid = this.sumPaidStrategy.calculate(expenses);
-    const totalPending = this.sumPendingStrategy.calculate(expenses);
-    const balance = Number((totalIncome - totalExpenses).toFixed(2));
-    const committedPercentage = this.committedStrategy.calculate(totalIncome, totalExpenses);
+  async forYear(userId: string, year: number) {
+    const [billings, expenses, categories] = await this.prisma.$transaction(
+      (db) =>
+        Promise.all([
+          this.billings.listForYear(userId, year, db),
+          this.expenses.listForYear(userId, year, db),
+          this.categories.list(userId, db),
+        ]),
+      { isolationLevel: 'RepeatableRead' },
+    );
+
+    const months = Array.from({ length: 12 }, (_, offset) =>
+      this.summarize(
+        year,
+        offset + 1,
+        billings[offset],
+        expenses[offset],
+        categories,
+      ),
+    );
+    const income = months.reduce((total, month) => total + month.income, 0n);
+    const spending = months.reduce(
+      (total, month) => total + month.spending,
+      0n,
+    );
+    const active = months.filter((month) => month.spending > 0n);
+    const bestMonth =
+      active.reduce<(typeof active)[number] | null>(
+        (best, month) =>
+          !best || month.spending < best.spending ? month : best,
+        null,
+      )?.wire.month ?? null;
+    const worstMonth =
+      active.reduce<(typeof active)[number] | null>(
+        (worst, month) =>
+          !worst || month.spending > worst.spending ? month : worst,
+        null,
+      )?.wire.month ?? null;
+    const allExpenses = expenses.flat();
 
     return {
       year,
-      month,
-      totalIncome,
-      totalExpenses,
-      totalPaid,
-      totalPending,
-      balance,
-      committedPercentage,
-      expensesByType: this.groupByTypeStrategy.calculate(expenses),
-      incomeByType: this.groupByTypeStrategy.calculate(billings),
-      expensesByCategory: this.groupByCategoryStrategy.calculate(expenses, categories),
-      incomeByCategory: this.groupByCategoryStrategy.calculate(billings, categories),
+      months: months.map(({ wire }) => wire),
+      totals: {
+        totalIncome: reais(income),
+        totalExpenses: reais(spending),
+        balance: reais(income - spending),
+        bestMonth,
+        worstMonth,
+      },
+      expensesByType: this.groupByTypeStrategy.calculate(allExpenses),
+      expensesByCategory: this.groupByCategoryStrategy.calculate(
+        allExpenses,
+        categories,
+        true,
+      ),
+      incomeByCategory: this.groupByCategoryStrategy.calculate(
+        billings.flat(),
+        categories,
+        true,
+      ),
+      topExpenseMonth: worstMonth,
     };
   }
 
-  async forYear(userId: string, year: number): Promise<AnnualSummary> {
-    const months = await Promise.all(
-      Array.from({ length: 12 }, (_, i) => this.forMonth(userId, year, i + 1)),
-    );
-
-    const totalIncome = months.reduce((a, m) => a + m.totalIncome, 0);
-    const totalExpenses = months.reduce((a, m) => a + m.totalExpenses, 0);
-    const balance = Number((totalIncome - totalExpenses).toFixed(2));
-
-    const activeMonths = months.filter((m) => m.totalExpenses > 0);
-
-    const worstMonth = activeMonths.length
-      ? activeMonths.reduce((a, b) => (b.totalExpenses > a.totalExpenses ? b : a)).month
-      : null;
-
-    const bestMonth = activeMonths.length
-      ? activeMonths.reduce((a, b) => (b.totalExpenses < a.totalExpenses ? b : a)).month
-      : null;
-
-    const typeMap = new Map<string, number>();
-    for (const m of months) {
-      for (const bucket of m.expensesByType) {
-        typeMap.set(bucket.type, (typeMap.get(bucket.type) ?? 0) + Number(bucket.value));
-      }
-    }
-    const expensesByType = Array.from(typeMap.entries())
-      .map(([type, value]) => ({ type, value: Number(value.toFixed(2)) }))
-      .sort((a, b) => b.value - a.value);
-
-    const categoryMap = new Map<string, { categoryName: string; value: number; color: string }>();
-    for (const m of months) {
-      for (const bucket of m.expensesByCategory) {
-        const existing = categoryMap.get(bucket.categoryId);
-        categoryMap.set(bucket.categoryId, {
-          categoryName: bucket.categoryName,
-          color: existing?.color ?? bucket.color,
-          value: (existing?.value ?? 0) + Number(bucket.value),
-        });
-      }
-    }
-    const expensesByCategory = Array.from(categoryMap.entries())
-      .map(([categoryId, v]) => ({
-        categoryId,
-        categoryName: v.categoryName,
-        color: v.color,
-        value: Number(v.value.toFixed(2)),
-      }))
-      .sort((a, b) => b.value - a.value);
-
-    const incomeCategoryMap = new Map<string, { categoryName: string; value: number; color: string }>();
-    for (const m of months) {
-      for (const bucket of m.incomeByCategory) {
-        const existing = incomeCategoryMap.get(bucket.categoryId);
-        incomeCategoryMap.set(bucket.categoryId, {
-          categoryName: bucket.categoryName,
-          color: existing?.color ?? bucket.color,
-          value: (existing?.value ?? 0) + Number(bucket.value),
-        });
-      }
-    }
-    const incomeByCategory = Array.from(incomeCategoryMap.entries())
-      .map(([categoryId, v]) => ({
-        categoryId,
-        categoryName: v.categoryName,
-        color: v.color,
-        value: Number(v.value.toFixed(2)),
-      }))
-      .sort((a, b) => b.value - a.value);
-
+  private summarize(
+    year: number,
+    month: number,
+    billings: MonetaryEntry[],
+    expenses: MonetaryEntry[],
+    categories: CategoryInfo[],
+  ) {
+    const income = this.sumStrategy.calculate(billings);
+    const spending = this.sumStrategy.calculate(expenses);
     return {
-      year,
-      months,
-      totals: { totalIncome, totalExpenses, balance, bestMonth, worstMonth },
-      expensesByType,
-      expensesByCategory,
-      incomeByCategory,
-      topExpenseMonth: worstMonth,
+      income,
+      spending,
+      wire: {
+        year,
+        month,
+        totalIncome: reais(income),
+        totalExpenses: reais(spending),
+        balance: reais(income - spending),
+        totalPaid: reais(this.sumPaidStrategy.calculate(expenses)),
+        totalPending: reais(this.sumPendingStrategy.calculate(expenses)),
+        committedPercentage: this.committedStrategy.calculate(income, spending),
+        expensesByType: this.groupByTypeStrategy.calculate(expenses),
+        incomeByType: this.groupByTypeStrategy.calculate(billings),
+        expensesByCategory: this.groupByCategoryStrategy.calculate(
+          expenses,
+          categories,
+        ),
+        incomeByCategory: this.groupByCategoryStrategy.calculate(
+          billings,
+          categories,
+        ),
+      },
     };
   }
 }

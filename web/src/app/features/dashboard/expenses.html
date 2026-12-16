@@ -14,20 +14,28 @@
       @else if (catalog().error) { <p role="alert" class="text-xs text-expense">Erro ao carregar categorias.</p> }
     </div>
     <div class="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
-      <div class="space-y-2">
+      <div class="space-y-2" [class.col-span-full]="!request().entry">
         <label class="app-label" for="expense-value">Valor (R$)</label>
         <input id="expense-value" data-testid="expense-value-input" class="app-input" formControlName="value" inputmode="decimal" placeholder="0,00"
           mask="separator.2" thousandSeparator="." decimalMarker="," [dropSpecialCharacters]="false" />
       </div>
-      <div class="space-y-2">
-        <label class="app-label" for="expense-status">Status</label>
-        <app-select idForTrigger="expense-status" testId="expense-status-select" [control]="form.controls.status" [options]="statuses" />
-      </div>
+      @if (request().entry) {
+        <div class="space-y-2">
+          <label class="app-label" for="expense-status">Status</label>
+          <app-select idForTrigger="expense-status" testId="expense-status-select" [control]="form.controls.status" [options]="statuses" />
+        </div>
+      }
     </div>
     <div class="space-y-2">
-      <label class="app-label" for="expense-date">Data de pagamento (opcional)</label>
-      <input id="expense-date" type="date" data-testid="expense-date-input" class="app-input" formControlName="date" />
-      <p class="text-xs text-muted-foreground">Se definida, a despesa aparecerá no mês correspondente à data, e não no mês atual.</p>
+      @let missingDueDate = dueDateRequired() && form.controls.date.touched && !form.controls.date.value;
+      <label class="app-label" for="expense-date">Data de vencimento{{ dueDateRequired() ? '' : ' (opcional)' }}</label>
+      <input id="expense-date" type="date" data-testid="expense-date-input" class="app-input" formControlName="date"
+        [required]="dueDateRequired()" [attr.aria-invalid]="missingDueDate || null"
+        [attr.aria-describedby]="missingDueDate ? 'expense-date-hint expense-date-error' : 'expense-date-hint'" />
+      <p id="expense-date-hint" class="text-xs text-muted-foreground">{{ request().entry?.recurring ? 'Escolha uma data dentro do mês da parcela.' : 'A data de vencimento define o mês da despesa.' }}</p>
+      @if (missingDueDate) {
+        <p id="expense-date-error" role="alert" class="text-xs text-expense">Informe a data de vencimento.</p>
+      }
     </div>
     <div class="space-y-2">
       <div class="flex items-center justify-between">
@@ -48,7 +56,7 @@
           }
         </div>
       } @else {
-        <p class="text-xs text-muted-foreground">Sem data definida, a despesa é criada apenas este mês.</p>
+        <p class="text-xs text-muted-foreground">{{ request().entry?.recurring ? 'A alteração remove as parcelas futuras pendentes e mantém esta parcela.' : 'Sem término definido, a despesa fica restrita a este mês.' }}</p>
       }
     </div>
     <div class="space-y-2">

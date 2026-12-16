@@ -41,16 +41,20 @@ test('cadastro, sessão e logout', async ({ api, page }) => {
   await expect.poll(() => page.evaluate(() => localStorage.getItem('session_token'))).toBeNull();
 });
 
-test('proteção de rota, login e retorno de autenticação', async ({ api, page }) => {
+test('proteção de rota, login e primeiro acesso', async ({ api, page }) => {
   await page.goto('/categories');
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel('Email').fill('pessoa@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha1234');
   await page.getByRole('button', { name: 'Entrar' }).last().click();
   await expect(page.getByTestId('home-root')).toBeVisible();
-  await page.goto('/auth-callback#session_id=fixture');
+  await page.goto('/auth-callback#token=fixture');
+  await page.getByLabel('Nova senha', { exact: true }).fill('senha1234');
+  await page.getByLabel('Confirmar senha', { exact: true }).fill('senha1234');
+  await page.getByRole('button', { name: 'Definir senha' }).click();
   await expect(page).toHaveURL(/\/inicio$/);
-  expect(api.calls.find(call => call.url.pathname.endsWith('/session'))?.body).toEqual({ session_id: 'fixture' });
+  expect(api.calls.find(call => call.url.pathname.endsWith('/set-initial-password'))?.body)
+    .toEqual({ token: 'fixture', password: 'senha1234' });
 });
 
 test('categoria abre select sobre o dialog, fecha e edita pelo menu', async ({ api, page }) => {
@@ -103,7 +107,21 @@ test('entrada recorrente preserva o payload, o valor em centavos e o escopo de r
   await expect(page.getByTestId('billing-item-new-billings')).toContainText('1.234,57');
   await page.getByTestId('billing-delete-new-billings').click();
   await page.getByRole('menuitem', { name: 'Excluir' }).click();
-  await page.getByRole('button', { name: 'Todos os meses' }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Excluir lançamento?' });
+  await expect(confirmation.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
+  const currentMonth = confirmation.getByRole('button', { name: 'Somente neste mês' });
+  const everyMonth = confirmation.getByRole('button', { name: 'Todos os meses' });
+  await expect(currentMonth).toBeVisible();
+  await expect(everyMonth).toBeVisible();
+  const [current, every] = await Promise.all([currentMonth.boundingBox(), everyMonth.boundingBox()]);
+  expect(current!.y).toBe(every!.y);
+  expect(current!.x).toBeLessThan(every!.x);
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  expect(api.calls.some(call => call.method === 'DELETE')).toBe(false);
+  await page.getByTestId('billing-delete-new-billings').click();
+  await page.getByRole('menuitem', { name: 'Excluir' }).click();
+  await everyMonth.click();
   await expect(page.getByTestId('billing-item-new-billings')).toHaveCount(0);
   expect(api.calls.find(call => call.method === 'DELETE')?.url.searchParams.get('scope')).toBe('all');
 });
@@ -112,11 +130,17 @@ test('despesa usa data, período final, edição e troca de status', async ({ ap
   await api.signIn();
   await page.getByRole('button', { name: 'Saídas', exact: true }).click();
   await page.getByTestId('add-expense-btn').click();
+  await expect(page.getByTestId('expense-status-select')).toHaveCount(0);
   await page.getByTestId('expense-type-select').click();
   await page.getByRole('option', { name: 'Alimentação' }).click();
   await page.getByTestId('expense-value-input').fill('0,29');
+  const dueDate = page.getByLabel('Data de vencimento', { exact: true });
+  await expect(dueDate).toHaveAttribute('required', '');
+  await page.getByTestId('expense-submit-btn').click();
+  await expect(page.getByRole('alert')).toContainText('Informe a data de vencimento.');
+  expect(api.calls.some(call => call.method === 'POST' && call.url.pathname.endsWith('/expenses'))).toBe(false);
   const date = year + '-' + String(month).padStart(2, '0') + '-15';
-  await page.getByTestId('expense-date-input').fill(date);
+  await dueDate.fill(date);
   await page.getByRole('button', { name: 'Definir término' }).click();
   await page.getByLabel('Mês de término').click();
   await page.getByRole('option', { name: 'Dezembro' }).click();
@@ -125,10 +149,13 @@ test('despesa usa data, período final, edição e troca de status', async ({ ap
   await page.getByLabel('Ano de término').fill(String(year + 7));
   await page.getByTestId('expense-submit-btn').click();
   await expect(page.getByTestId('expense-item-new-expenses')).toContainText('0,29');
-  expect(api.calls.find(call => call.method === 'POST' && call.url.pathname.endsWith('/expenses'))?.body)
-    .toMatchObject({ value: 0.29, date, endYear: year + 7, endMonth: 12, month, year });
+  await expect(page.getByTestId('expense-toggle-status-new-expenses')).toHaveAttribute('aria-label', /Pendente/);
+  const payload = api.calls.find(call => call.method === 'POST' && call.url.pathname.endsWith('/expenses'))?.body;
+  expect(payload).toMatchObject({ value: 0.29, date, endYear: year + 7, endMonth: 12, month, year });
+  expect(payload).not.toHaveProperty('status');
   await page.getByTestId('expense-delete-new-expenses').click();
   await page.getByTestId('expense-edit-new-expenses').click();
+  await expect(page.getByTestId('expense-status-select')).toBeVisible();
   await expect(page.getByTestId('expense-value-input')).toHaveValue('0,29');
   await page.getByTestId('expense-value-input').fill('0,30');
   await page.getByTestId('expense-submit-btn').click();

@@ -1,22 +1,20 @@
 <main data-testid="auth-callback-page" class="flex min-h-dvh items-center justify-center bg-background p-4">
-  <div class="max-w-md w-full text-center">
-    <div class="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-      <ng-icon name="lucideWallet" size="20" />
-    </div>
-    @if (error(); as message) {
-      <div data-testid="auth-callback-error" class="app-panel bg-expense-background text-left">
-        <div class="flex items-center gap-2 text-expense font-display font-semibold">
-          <ng-icon name="lucideCircleAlert" size="18" /> Acesso negado
-        </div>
-        <p class="text-muted-foreground text-sm mt-2">{{ message }}</p>
-        <button data-testid="auth-callback-back-btn" (click)="back()" class="app-btn mt-4">
-          Voltar para o login
-        </button>
-      </div>
+  <section class="app-panel w-full max-w-sm space-y-4 sm:p-6">
+    <div class="app-brand">dividão<span>.</span></div>
+    <h1>Primeiro acesso</h1>
+    @if (linkAvailable) {
+      <p class="text-muted-foreground">Defina uma senha para acessar sua conta.</p>
+      <form class="space-y-4" [formGroup]="form" (ngSubmit)="submit()">
+        <label for="initial-password" class="app-label">Nova senha</label>
+        <input id="initial-password" class="app-input" type="password" autocomplete="new-password" formControlName="password" />
+        <label for="initial-password-confirmation" class="app-label">Confirmar senha</label>
+        <input id="initial-password-confirmation" class="app-input" type="password" autocomplete="new-password" formControlName="confirmation" />
+        @if (error(); as message) { <p role="alert" class="text-expense">{{ message }}</p> }
+        <button type="submit" class="app-btn w-full" [disabled]="busy()">{{ busy() ? 'Salvando…' : 'Definir senha' }}</button>
+      </form>
     } @else {
-      <h1 class="font-display text-2xl font-semibold tracking-tight">Autenticando…</h1>
-      <p class="text-muted-foreground mt-2 text-sm">Estamos validando sua sessão. Só vai um instante.</p>
-      <div class="mt-6 inline-block h-1 w-24 bg-surface-secondary overflow-hidden rounded-full"><div class="h-full w-1/2 bg-primary animate-pulse"></div></div>
+      <p role="alert" data-testid="auth-callback-error" class="text-expense">Solicite um novo link de primeiro acesso.</p>
     }
-  </div>
+    <button type="button" class="app-cancel w-full" data-testid="auth-callback-back-btn" (click)="back()">Voltar para o login</button>
+  </section>
 </main>

@@ -1,253 +1,418 @@
-import { Injectable, Inject, BadRequestException } from '@nestjs/common';
-import { EventHub } from '../common/patterns/event-hub';
 import {
-  type IRecurrenceSkipRepository,
-  SKIP_REPOSITORY,
-} from '../billings/billings.service';
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Expense, ExpenseStatus, Prisma } from '@prisma/client';
+import { assertCategory } from '../common/category';
+import {
+  atPeriodIndex,
+  datePeriod,
+  DeleteScope,
+  Period,
+} from '../common/input';
+import { EventHub } from '../common/patterns/event-hub';
+import { RecurrenceSkipRepository } from '../common/repositories/recurrence-skip.repository';
+import { PrismaService } from '../prisma/prisma.service';
+import { ExpenseRepository } from './expense.repository';
+import {
+  dueDateInPeriod,
+  index,
+  occursIn,
+  periodsAfter,
+  rowPeriod,
+  samePeriod,
+  seriesFields,
+  singleFields,
+  validateRange,
+} from './expense-series';
 
-export interface ExpenseCreate {
-  categoryId: string;
-  status: string;
-  color?: string;
-  value: number;
-  year: number;
-  month: number;
-  date?: string | null;
-  endYear?: number | null;
-  endMonth?: number | null;
+const DUE_DATE_REQUIRED_FROM = new Date('2026-12-16T00:00:00-03:00');
+
+function requiresDueDate(expense: Expense): boolean {
+  // Records saved before the validation took effect may still have no date.
+  return expense.date !== null && expense.createdAt >= DUE_DATE_REQUIRED_FROM;
 }
+
 export interface ExpenseUpdate {
   categoryId?: string;
-  value?: number;
-  status?: string;
+  value?: string;
+  status?: ExpenseStatus;
   color?: string;
-  date?: string | null;
-  endYear?: number | null;
-  endMonth?: number | null;
+  date?: Date | null;
+  end?: Period | null;
 }
 
-export const EXPENSE_REPOSITORY = 'EXPENSE_REPOSITORY';
-export interface IExpenseRepository {
-  listForMonth(userId: string, year: number, month: number): Promise<any[]>;
-  insert(expense: any): Promise<void>;
-  insertMany(expenses: any[]): Promise<void>;
-  updateFields(userId: string, expenseId: string, fields: any): Promise<any>;
-  findById(userId: string, expenseId: string): Promise<any>;
-  delete(userId: string, expenseId: string): Promise<void>;
-  deleteByGroup(userId: string, recurrenceGroupId: string): Promise<void>;
+export interface ExpenseCreate extends Omit<ExpenseUpdate, 'status'> {
+  categoryId: string;
+  value: string;
+  date: Date;
 }
-
-const PENDING_STATUS = 'PENDING';
-const MAX_RECURRENCE_MONTHS = 360;
 
 @Injectable()
 export class ExpensesService {
   constructor(
-    @Inject(EXPENSE_REPOSITORY) private readonly repo: IExpenseRepository,
-    @Inject(SKIP_REPOSITORY) private readonly skips: IRecurrenceSkipRepository,
+    private readonly repo: ExpenseRepository,
+    private readonly skips: RecurrenceSkipRepository,
     private readonly hub: EventHub,
+    private readonly prisma: PrismaService,
   ) {}
 
-  private nowIso(): string {
-    return new Date().toISOString();
-  }
-
-  private materializeExpense(doc: any, year: number, month: number): any {
+  private materialize(doc: Expense, period: Period) {
     return {
       id: doc.id,
       categoryId: doc.categoryId,
-      value: doc.value,
-      status: doc.status || PENDING_STATUS,
-      color: doc.color || '#820AD1',
-      date: doc.date ?? null,
-      recurring: doc.recurring || false,
-      recurrenceGroupId: doc.recurrenceGroupId ?? null,
-      endYear: doc.endYear ?? null,
-      endMonth: doc.endMonth ?? null,
-      year,
-      month,
-      created_at: doc.created_at || this.nowIso(),
-      updated_at: doc.updated_at || this.nowIso(),
+      value: doc.value.toNumber(),
+      status: doc.status,
+      color: doc.color,
+      date: doc.date,
+      dueDateRequired: requiresDueDate(doc),
+      recurring: doc.recurring,
+      recurrenceGroupId: doc.recurrenceGroupId,
+      endYear: doc.endYear,
+      endMonth: doc.endMonth,
+      ...period,
+      created_at: doc.createdAt.toISOString(),
+      updated_at: doc.updatedAt.toISOString(),
     };
+  }
+
+  private project(
+    rows: Expense[],
+    period: Period,
+    skipped?: ReadonlySet<string>,
+  ) {
+    return rows
+      .filter(
+        (row) =>
+          occursIn(row, period) && (!row.recurring || !skipped?.has(row.id)),
+      )
+      .map((row) => this.materialize(row, period));
   }
 
   async listForMonth(
     userId: string,
     year: number,
     month: number,
-  ): Promise<any[]> {
-    const raw = await this.repo.listForMonth(userId, year, month);
-    const skipped = await this.skips.listForMonth(
-      userId,
-      'expense',
-      year,
-      month,
-    );
-
-    const out = [];
-    for (const d of raw) {
-      if (d.recurring && skipped.includes(d.id)) {
-        continue;
-      }
-      out.push(this.materializeExpense(d, year, month));
-    }
-
-    out.sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-    return out;
+    db?: Prisma.TransactionClient,
+  ) {
+    const period = { year, month };
+    const [rows, skipped] = await Promise.all([
+      this.repo.listForMonth(userId, period, db),
+      this.skips.listForMonth(userId, 'expense', period, db),
+    ]);
+    return this.project(rows, period, skipped);
   }
 
-  async create(userId: string, payload: ExpenseCreate): Promise<any> {
-    const isRecurring = payload.endYear != null && payload.endMonth != null;
-    const now = new Date();
-    const yearCreated = now.getFullYear();
-    const monthCreated = now.getMonth() + 1;
+  async listForYear(
+    userId: string,
+    year: number,
+    db?: Prisma.TransactionClient,
+  ) {
+    const [rows, skipped] = await Promise.all([
+      this.repo.listForYear(userId, year, db),
+      this.skips.listForYear(userId, 'expense', year, db),
+    ]);
+    return Array.from({ length: 12 }, (_, offset) => {
+      const month = offset + 1;
+      return this.project(rows, { year, month }, skipped.get(month));
+    });
+  }
 
-    const date = payload.date ? new Date(payload.date) : null;
-    const effectiveYear = date ? date.getUTCFullYear() : payload.year;
-    const effectiveMonth = date ? date.getUTCMonth() + 1 : payload.month;
+  async create(userId: string, { date, end, ...fields }: ExpenseCreate) {
+    const start = datePeriod(date);
+    if (end) validateRange(start, end);
 
-    const baseFields = {
-      userId,
-      categoryId: payload.categoryId,
-      value: payload.value,
-      status: payload.status,
-      color: payload.color || '#820AD1',
-      date,
-      yearCreated,
-      monthCreated,
-    };
-
-    if (!isRecurring) {
-      const expense = {
-        id: crypto.randomUUID(),
-        ...baseFields,
-        recurring: false,
-        recurrenceGroupId: null,
-        startYear: null,
-        startMonth: null,
-        endYear: null,
-        endMonth: null,
-        year: effectiveYear,
-        month: effectiveMonth,
+    const created = await this.prisma.atomic(async (db) => {
+      await assertCategory(db, userId, fields.categoryId, 'EXPENSE');
+      const now = new Date();
+      const base = {
+        ...fields,
+        date,
+        userId,
+        status: ExpenseStatus.PENDING,
+        yearCreated: now.getFullYear(),
+        monthCreated: now.getMonth() + 1,
       };
+      if (!end)
+        return this.repo.insert({ ...base, ...singleFields, ...start }, db);
 
-      await this.repo.insert(expense);
-      this.hub.publish({ name: 'expense.created', payload: expense });
-
-      return this.materializeExpense(expense, effectiveYear, effectiveMonth);
-    }
-
-    const startIndex = effectiveYear * 12 + effectiveMonth;
-    const endIndex = payload.endYear! * 12 + payload.endMonth!;
-    if (endIndex < startIndex) {
-      throw new BadRequestException(
-        'A data de término não pode ser anterior ao mês inicial.',
+      const series = seriesFields(crypto.randomUUID(), start, end);
+      const first = await this.repo.insert(
+        { ...base, ...series, ...start },
+        db,
       );
-    }
-    if (endIndex - startIndex + 1 > MAX_RECURRENCE_MONTHS) {
-      throw new BadRequestException(
-        'O período de recorrência é muito longo.',
+      await this.repo.insertMany(
+        periodsAfter(start, end).map((period) => ({
+          ...base,
+          ...series,
+          ...period,
+          date: dueDateInPeriod(date, period),
+        })),
+        db,
       );
-    }
-
-    const recurrenceGroupId = crypto.randomUUID();
-    const expenses: any[] = [];
-    for (let idx = startIndex; idx <= endIndex; idx++) {
-      const y = Math.floor((idx - 1) / 12);
-      const m = idx - y * 12;
-      expenses.push({
-        id: crypto.randomUUID(),
-        ...baseFields,
-        recurring: true,
-        recurrenceGroupId,
-        startYear: effectiveYear,
-        startMonth: effectiveMonth,
-        endYear: payload.endYear,
-        endMonth: payload.endMonth,
-        year: y,
-        month: m,
-      });
-    }
-
-    await this.repo.insertMany(expenses);
-    this.hub.publish({ name: 'expense.created', payload: expenses[0] });
-
-    return this.materializeExpense(expenses[0], effectiveYear, effectiveMonth);
+      return first;
+    });
+    this.hub.publish({ name: 'expense.created', payload: created });
+    return this.materialize(created, start);
   }
 
   async update(
     userId: string,
-    expenseId: string,
-    payload: ExpenseUpdate,
-    year: number,
-    month: number,
-  ): Promise<any | null> {
-    const existing = await this.repo.findById(userId, expenseId);
-    if (!existing) return null;
+    id: string,
+    { end, ...fields }: ExpenseUpdate,
+    period: Period,
+  ) {
+    const updated = await this.prisma.atomic(async (db) => {
+      const row = await this.findInPeriod(userId, id, period, db);
+      if (
+        row.recurring &&
+        (await this.skips.listForMonth(userId, 'expense', period, db)).has(id)
+      ) {
+        throw new NotFoundException('Despesa não encontrada no período.');
+      }
+      if (
+        row.status === 'PAID' &&
+        !(
+          fields.status === 'PENDING' &&
+          Object.keys(fields).length === 1 &&
+          end === undefined
+        )
+      ) {
+        throw new BadRequestException(
+          'Reabra a despesa antes de alterar seus dados.',
+        );
+      }
+      if (fields.date === null && requiresDueDate(row)) {
+        throw new BadRequestException('Informe a data de vencimento.');
+      }
+      const dateChanged =
+        fields.date !== undefined &&
+        fields.date?.getTime() !== row.date?.getTime();
+      const target =
+        dateChanged && fields.date ? datePeriod(fields.date) : period;
+      if (dateChanged && row.recurring && !samePeriod(target, period)) {
+        throw new BadRequestException(
+          'Informe uma data dentro do mês da parcela.',
+        );
+      }
 
-    if (existing.status === 'PAID') {
+      const groupId = row.recurrenceGroupId ?? row.id;
+      const start = row.recurring
+        ? (rowPeriod(row.startYear, row.startMonth) ?? period)
+        : target;
+      const oldEnd = rowPeriod(row.endYear, row.endMonth);
+      const changesEnd = end !== undefined && !samePeriod(end, oldEnd);
+      if (
+        fields.categoryId !== undefined ||
+        (row.recurring && row.year === null) ||
+        (changesEnd && end)
+      ) {
+        await assertCategory(
+          db,
+          userId,
+          fields.categoryId ?? row.categoryId,
+          'EXPENSE',
+        );
+      }
+      const series = changesEnd
+        ? await this.changeEnd(
+            row,
+            target,
+            start,
+            oldEnd,
+            end,
+            groupId,
+            fields,
+            db,
+          )
+        : row.recurring
+          ? seriesFields(groupId, start, oldEnd)
+          : singleFields;
+
+      const data = { ...fields, ...series, ...target };
+      if (row.recurring && row.year === null) {
+        // A legacy template projects several months from one row. Editing one month creates an override.
+        if (!row.recurrenceGroupId && series.recurring) {
+          await this.repo.update(
+            userId,
+            id,
+            { recurrenceGroupId: groupId },
+            db,
+          );
+        }
+        await this.skips.addSkip(userId, 'expense', id, period, db);
+        return this.repo.insert(
+          {
+            categoryId: row.categoryId,
+            status: row.status,
+            value: row.value,
+            color: row.color,
+            date: row.date,
+            yearCreated: row.yearCreated,
+            monthCreated: row.monthCreated,
+            ...data,
+            userId,
+          },
+          db,
+        );
+      }
+      return this.repo.update(userId, id, data, db);
+    });
+    this.hub.publish({ name: 'expense.updated', payload: updated });
+    return this.materialize(
+      updated,
+      rowPeriod(updated.year, updated.month) ?? period,
+    );
+  }
+
+  private async changeEnd(
+    row: Expense,
+    target: Period,
+    start: Period,
+    oldEnd: Period | null,
+    end: Period | null,
+    groupId: string,
+    fields: Omit<ExpenseUpdate, 'end'>,
+    db: Prisma.TransactionClient,
+  ) {
+    if (end) {
+      validateRange(start, end);
+      if (index(end) < index(target))
+        throw new BadRequestException(
+          'O término precisa incluir o mês da parcela em edição.',
+        );
+    }
+
+    const members = row.recurrenceGroupId
+      ? await this.repo.listGroup(row.userId, groupId, db)
+      : [row];
+    const legacy = members.find(
+      (member) => member.recurring && member.year === null,
+    );
+    const limit = end ?? atPeriodIndex(index(target) - 1);
+    const removed = members.filter((member) => {
+      const period = rowPeriod(member.year, member.month);
+      return (
+        member.id !== row.id && period !== null && index(period) > index(limit)
+      );
+    });
+    if (
+      removed.some((member) => member.status === 'PAID') ||
+      (legacy?.status === 'PAID' && (!oldEnd || index(limit) < index(oldEnd)))
+    ) {
       throw new BadRequestException(
-        'Não é possível editar uma despesa com status pago.',
+        'A alteração de término removeria parcelas pagas.',
       );
     }
 
-    const fields: any = {};
-    if (payload.categoryId !== undefined) fields.categoryId = payload.categoryId;
-    if (payload.value !== undefined) fields.value = payload.value;
-    if (payload.status !== undefined) fields.status = payload.status;
-    if (payload.color !== undefined) fields.color = payload.color;
-    if (payload.date !== undefined) fields.date = payload.date ? new Date(payload.date) : null;
-    if (payload.endYear !== undefined) fields.endYear = payload.endYear;
-    if (payload.endMonth !== undefined) fields.endMonth = payload.endMonth;
+    await this.repo.delete(
+      row.userId,
+      removed.map(({ id }) => id),
+      db,
+    );
+    if (row.recurrenceGroupId)
+      await this.repo.updateGroupEnd(row.userId, groupId, limit, db);
+    if (legacy && !legacy.recurrenceGroupId) {
+      await this.repo.update(
+        row.userId,
+        legacy.id,
+        {
+          recurrenceGroupId: groupId,
+          endYear: limit.year,
+          endMonth: limit.month,
+        },
+        db,
+      );
+    }
+    if (!end) return singleFields;
 
-    const updated = await this.repo.updateFields(userId, expenseId, fields);
-    if (!updated) return null;
+    const series = seriesFields(groupId, start, end);
+    if (!legacy) {
+      // Extend only beyond the prior series endpoint. A month previously removed stays removed.
+      const priorIndex = !row.recurring
+        ? index(target)
+        : members.reduce(
+            (last, member) => {
+              const period = rowPeriod(member.year, member.month);
+              const endOfMember = rowPeriod(member.endYear, member.endMonth);
+              return Math.max(
+                last,
+                period ? index(period) : last,
+                endOfMember ? index(endOfMember) : last,
+              );
+            },
+            oldEnd ? index(oldEnd) : index(target),
+          );
+      const newPeriods = periodsAfter(atPeriodIndex(priorIndex), end);
+      if (!newPeriods.length) return series;
 
-    this.hub.publish({ name: 'expense.updated', payload: updated });
-    return this.materializeExpense(updated, year, month);
+      const firstDueDate = members.find((member) =>
+        samePeriod(rowPeriod(member.year, member.month), start),
+      )?.date;
+      const dueDate =
+        fields.date && fields.date.getTime() !== row.date?.getTime()
+          ? fields.date
+          : (firstDueDate ?? row.date);
+      if (!dueDate) {
+        throw new BadRequestException(
+          'Informe a data de vencimento para adicionar parcelas.',
+        );
+      }
+
+      await this.repo.insertMany(
+        newPeriods.map((period) => ({
+          ...series,
+          ...period,
+          date: dueDateInPeriod(dueDate, period),
+          userId: row.userId,
+          categoryId: fields.categoryId ?? row.categoryId,
+          value: fields.value ?? row.value,
+          color: fields.color ?? row.color,
+          status: 'PENDING',
+          yearCreated: row.yearCreated,
+          monthCreated: row.monthCreated,
+        })),
+        db,
+      );
+    }
+    return series;
   }
 
-  async deleteForMonth(
+  async remove(userId: string, id: string, period: Period, scope: DeleteScope) {
+    await this.prisma.atomic(async (db) => {
+      const row = await this.findInPeriod(userId, id, period, db);
+      if (scope === 'all' && row.recurrenceGroupId) {
+        await this.repo.deleteGroup(userId, row.recurrenceGroupId, db);
+        await this.skips.deleteAllForEntity(
+          userId,
+          'expense',
+          row.recurrenceGroupId,
+          db,
+        );
+      } else if (scope === 'month' && row.recurring && row.year === null) {
+        await this.skips.addSkip(userId, 'expense', id, period, db);
+      } else {
+        await this.repo.delete(userId, [id], db);
+        if (scope === 'all')
+          await this.skips.deleteAllForEntity(userId, 'expense', id, db);
+      }
+    });
+    this.hub.publish({
+      name: scope === 'all' ? 'expense.template_deleted' : 'expense.deleted',
+      payload: { id, ...period },
+    });
+  }
+
+  private async findInPeriod(
     userId: string,
-    expenseId: string,
-    year: number,
-    month: number,
-  ): Promise<boolean> {
-    const doc = await this.repo.findById(userId, expenseId);
-    if (!doc) return false;
-
-    if (doc.recurring && doc.year == null) {
-      // Linha legada: um único registro cobrindo um intervalo de meses.
-      await this.skips.addSkip(userId, 'expense', expenseId, year, month);
-    } else {
-      await this.repo.delete(userId, expenseId);
-    }
-
-    this.hub.publish({
-      name: 'expense.deleted',
-      payload: { id: expenseId, year, month },
-    });
-    return true;
-  }
-
-  async deleteTemplate(userId: string, expenseId: string): Promise<boolean> {
-    const doc = await this.repo.findById(userId, expenseId);
-    if (!doc) return false;
-
-    if (doc.recurrenceGroupId) {
-      await this.repo.deleteByGroup(userId, doc.recurrenceGroupId);
-    } else {
-      await this.repo.delete(userId, expenseId);
-      await this.skips.deleteAllForEntity(userId, 'expense', expenseId);
-    }
-
-    this.hub.publish({
-      name: 'expense.template_deleted',
-      payload: { id: expenseId },
-    });
-    return true;
+    id: string,
+    period: Period,
+    db: Prisma.TransactionClient,
+  ) {
+    const row = await this.repo.findById(userId, id, db);
+    if (!row || !occursIn(row, period))
+      throw new NotFoundException('Despesa não encontrada no período.');
+    return row;
   }
 }

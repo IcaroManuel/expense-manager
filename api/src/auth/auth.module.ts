@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
+import { randomBytes } from 'node:crypto';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -15,7 +16,7 @@ if (!jwtSecret && process.env.NODE_ENV === 'production') {
 @Module({
   imports: [
     JwtModule.register({
-      secret: jwtSecret || 'dev-only-secret-troque-em-producao',
+      secret: jwtSecret || randomBytes(32).toString('hex'),
       signOptions: { expiresIn: '7d' },
     }),
   ],

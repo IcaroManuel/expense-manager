@@ -1,69 +1,73 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { Period } from '../common/input';
 import { PrismaService } from '../prisma/prisma.service';
-import { IBillingRepository } from './billings.service';
 
 @Injectable()
-export class BillingRepository implements IBillingRepository {
+export class BillingRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  private getMonthFilter(userId: string, year: number, month: number) {
-    return {
-      userId,
-      OR: [
-        { recurring: false, year, month },
-        {
-          recurring: true,
-          AND: [
-            {
-              OR: [
-                { startYear: { lt: year } },
-                { startYear: year, startMonth: { lte: month } },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-  }
-
-  async insert(billing: any): Promise<void> {
-    await this.prisma.billing.create({ data: billing });
-  }
-
-  async findById(userId: string, billingId: string): Promise<any> {
-    return this.prisma.billing.findFirst({
-      where: { id: billingId, userId },
+  listForMonth(
+    userId: string,
+    { year, month }: Period,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    return db.billing.findMany({
+      where: {
+        userId,
+        OR: [
+          { recurring: false, year, month },
+          {
+            recurring: true,
+            OR: [
+              { startYear: { lt: year } },
+              { startYear: year, startMonth: { lte: month } },
+            ],
+          },
+        ],
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
   }
 
-  async listForMonth(
+  listForYear(
     userId: string,
     year: number,
-    month: number,
-  ): Promise<any[]> {
-    return this.prisma.billing.findMany({
-      where: this.getMonthFilter(userId, year, month),
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    return db.billing.findMany({
+      where: {
+        userId,
+        OR: [
+          { recurring: false, year },
+          { recurring: true, startYear: { lte: year } },
+        ],
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
   }
 
-  async updateFields(
+  insert(
+    data: Prisma.BillingUncheckedCreateInput,
+    db: Prisma.TransactionClient,
+  ) {
+    return db.billing.create({ data });
+  }
+
+  findById(userId: string, id: string, db: Prisma.TransactionClient) {
+    return db.billing.findFirst({ where: { userId, id } });
+  }
+
+  update(
     userId: string,
-    billingId: string,
-    fields: any,
-  ): Promise<any> {
-    // Verifica se existe antes de atualizar para respeitar o isolamento de tenant (userId)
-    const exists = await this.findById(userId, billingId);
-    if (!exists) return null;
-
-    return this.prisma.billing.update({
-      where: { id: billingId },
-      data: fields,
-    });
+    id: string,
+    data: Prisma.BillingUncheckedUpdateInput,
+    db: Prisma.TransactionClient,
+  ) {
+    return db.billing.update({ where: { userId, id }, data });
   }
 
-  async delete(userId: string, billingId: string): Promise<void> {
-    await this.prisma.billing.deleteMany({
-      where: { id: billingId, userId },
-    });
+  async delete(userId: string, id: string, db: Prisma.TransactionClient) {
+    await db.billing.deleteMany({ where: { userId, id } });
   }
 }

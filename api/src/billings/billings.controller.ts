@@ -1,24 +1,38 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
+  BadRequestException,
   Body,
-  Query,
-  Param,
-  UseGuards,
-  NotFoundException,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
-  ParseIntPipe,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  BillingsService,
-  type BillingCreate,
-  type BillingUpdate,
-} from './billings.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { objectBody, period, scope, text } from '../common/input';
+import { amountInput } from '../common/money';
+import { BillingsService, type BillingUpdate } from './billings.service';
+
+function changes(payload: Record<string, unknown>): BillingUpdate {
+  const output: BillingUpdate = {};
+  if (payload.value !== undefined) output.value = amountInput(payload.value);
+  if (payload.description !== undefined) {
+    output.description =
+      payload.description === null || payload.description === ''
+        ? null
+        : text(payload.description, 'uma descrição', 1000);
+  }
+  if (payload.recurring !== undefined) {
+    if (typeof payload.recurring !== 'boolean')
+      throw new BadRequestException('Recorrência inválida.');
+    output.recurring = payload.recurring;
+  }
+  return output;
+}
 
 @UseGuards(JwtAuthGuard)
 @Controller('api/billings')
@@ -26,61 +40,65 @@ export class BillingsController {
   constructor(private readonly billingsService: BillingsService) {}
 
   @Get()
-  async listBillings(
-    @Query('year', ParseIntPipe) year: number,
-    @Query('month', ParseIntPipe) month: number,
-    @CurrentUser() user: any,
+  listBillings(
+    @Query('year') year: unknown,
+    @Query('month') month: unknown,
+    @CurrentUser() user: { id: string },
   ) {
-    return this.billingsService.listForMonth(user.id, year, month);
+    const parsed = period(year, month);
+    return this.billingsService.listForMonth(
+      user.id,
+      parsed.year,
+      parsed.month,
+    );
   }
 
   @Post()
-  async createBilling(
-    @Body() payload: BillingCreate,
-    @CurrentUser() user: any,
-  ) {
-    return this.billingsService.create(user.id, payload);
+  createBilling(@Body() body: unknown, @CurrentUser() user: { id: string }) {
+    const payload = objectBody(body);
+    return this.billingsService.create(user.id, {
+      ...changes(payload),
+      ...period(payload.year, payload.month),
+      categoryId: text(payload.categoryId, 'uma categoria'),
+      value: amountInput(payload.value),
+    });
   }
 
   @Patch(':id')
-  async updateBilling(
+  updateBilling(
     @Param('id') id: string,
-    @Body() payload: BillingUpdate,
-    @Query('year', ParseIntPipe) year: number,
-    @Query('month', ParseIntPipe) month: number,
-    @CurrentUser() user: any,
+    @Body() body: unknown,
+    @Query('year') year: unknown,
+    @Query('month') month: unknown,
+    @CurrentUser() user: { id: string },
   ) {
-    const updated = await this.billingsService.update(
+    const fields = changes(objectBody(body));
+    if (!Object.keys(fields).length)
+      throw new BadRequestException(
+        'Informe os dados da entrada que deseja alterar.',
+      );
+    return this.billingsService.update(
       user.id,
       id,
-      payload,
-      year,
-      month,
+      fields,
+      period(year, month),
     );
-    if (!updated) {
-      throw new NotFoundException('Billing not found');
-    }
-    return updated;
   }
 
   @Delete(':id')
   @HttpCode(204)
-  async deleteBilling(
+  deleteBilling(
     @Param('id') id: string,
-    @Query('year', ParseIntPipe) year: number,
-    @Query('month', ParseIntPipe) month: number,
-    @Query('scope') scope: string = 'month',
-    @CurrentUser() user: any,
+    @Query('year') year: unknown,
+    @Query('month') month: unknown,
+    @Query('scope') requestedScope: unknown,
+    @CurrentUser() user: { id: string },
   ) {
-    let ok = false;
-    if (scope === 'all') {
-      ok = await this.billingsService.deleteTemplate(user.id, id);
-    } else {
-      ok = await this.billingsService.deleteForMonth(user.id, id, year, month);
-    }
-
-    if (!ok) {
-      throw new NotFoundException('Billing not found');
-    }
+    return this.billingsService.remove(
+      user.id,
+      id,
+      period(year, month),
+      scope(requestedScope),
+    );
   }
 }

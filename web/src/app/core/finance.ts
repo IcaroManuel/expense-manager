@@ -13,6 +13,7 @@ export interface Category { id: string; name: string; type: CategoryType; icon?:
 interface Entry { id: string; categoryId: string; value: bigint; recurring?: boolean }
 export interface Billing extends Entry { description?: string | null }
 export interface Expense extends Entry {
+  dueDateRequired?: boolean;
   status: ExpenseStatus;
   color?: string;
   date?: string | null;
@@ -116,7 +117,7 @@ export class Finance {
   removeBilling(id: string, period: Period, scope: Scope) {
     return this.backend.delete('/billings/' + id, { ...period, scope });
   }
-  createExpense(input: ExpenseInput, period: Period) {
+  createExpense(input: Omit<ExpenseInput, 'status'>, period: Period) {
     return this.backend.post('/expenses', { ...input, ...period, value: wireValue(input.value) });
   }
   updateExpense(id: string, input: ExpenseInput, period: Period) {

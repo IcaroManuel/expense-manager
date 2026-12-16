@@ -1,97 +1,90 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { CategoryType, Prisma } from '@prisma/client';
+import { prismaError } from '../common/category';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class CategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(userId: string) {
-    return this.prisma.category.findMany({
+  list(userId: string, db: Prisma.TransactionClient = this.prisma) {
+    return db.category.findMany({
       where: { userId },
       orderBy: [{ type: 'asc' }, { name: 'asc' }],
     });
   }
 
-  async create(userId: string, payload: { name: string; type: 'INCOME' | 'EXPENSE'; icon?: string }) {
-    if (!payload.name || !payload.type) {
-      throw new BadRequestException('Nome e tipo são obrigatórios');
+  async create(
+    userId: string,
+    {
+      name,
+      type,
+      icon = 'Tag',
+    }: { name: string; type: CategoryType; icon?: string },
+  ) {
+    try {
+      return await this.prisma.category.create({
+        data: { userId, name, type, icon },
+      });
+    } catch (error) {
+      if (prismaError(error, 'P2002'))
+        throw new BadRequestException('Categoria com este nome já existe.');
+      throw error;
     }
-
-    const existing = await this.prisma.category.findFirst({
-      where: { userId, name: payload.name },
-    });
-
-    if (existing) {
-      throw new BadRequestException('Categoria com este nome já existe');
-    }
-
-    return this.prisma.category.create({
-      data: {
-        name: payload.name.trim(),
-        type: payload.type,
-        icon: payload.icon || 'Tag',
-        userId,
-      },
-    });
   }
 
   async update(
     userId: string,
     id: string,
-    payload: { name?: string; type?: 'INCOME' | 'EXPENSE' },
+    fields: { name?: string; type?: CategoryType },
   ) {
-    const category = await this.prisma.category.findFirst({
-      where: { id, userId },
-    });
-
-    if (!category) {
-      throw new NotFoundException('Categoria não encontrada');
-    }
-
-    if (payload.name) {
-      const existing = await this.prisma.category.findFirst({
-        where: { userId, name: payload.name, NOT: { id } },
+    try {
+      return await this.prisma.atomic(async (db) => {
+        const category = await db.category.findFirst({ where: { id, userId } });
+        if (!category) throw new NotFoundException('Categoria não encontrada.');
+        if (
+          fields.type &&
+          fields.type !== category.type &&
+          (await this.hasRecords(id, db))
+        ) {
+          throw new BadRequestException(
+            'O tipo de uma categoria com lançamentos não pode ser alterado.',
+          );
+        }
+        return db.category.update({ where: { id, userId }, data: fields });
       });
-
-      if (existing) {
-        throw new BadRequestException('Outra categoria com este nome já existe');
-      }
+    } catch (error) {
+      if (prismaError(error, 'P2002'))
+        throw new BadRequestException(
+          'Outra categoria com este nome já existe.',
+        );
+      throw error;
     }
-
-    return this.prisma.category.update({
-      where: { id },
-      data: {
-        ...(payload.name && { name: payload.name.trim() }),
-        ...(payload.type && { type: payload.type }),
-      },
-    });
   }
 
   async delete(userId: string, id: string) {
-    const category = await this.prisma.category.findFirst({
-      where: { id, userId },
-    });
-
-    if (!category) {
-      throw new NotFoundException('Categoria não encontrada');
+    try {
+      return await this.prisma.category.delete({ where: { id, userId } });
+    } catch (error) {
+      if (prismaError(error, 'P2025'))
+        throw new NotFoundException('Categoria não encontrada.');
+      if (prismaError(error, 'P2003'))
+        throw new BadRequestException(
+          'Não é possível remover uma categoria que possui registros.',
+        );
+      throw error;
     }
+  }
 
-    const expenseCount = await this.prisma.expense.count({
-      where: { categoryId: id },
-    });
-
-    const billingCount = await this.prisma.billing.count({
-      where: { categoryId: id },
-    });
-
-    if (expenseCount > 0 || billingCount > 0) {
-      throw new BadRequestException(
-        'Não é possível remover uma categoria que possui registros',
-      );
-    }
-
-    return this.prisma.category.delete({
-      where: { id },
-    });
+  private async hasRecords(categoryId: string, db: Prisma.TransactionClient) {
+    const [expense, billing] = await Promise.all([
+      db.expense.findFirst({ where: { categoryId }, select: { id: true } }),
+      db.billing.findFirst({ where: { categoryId }, select: { id: true } }),
+    ]);
+    return Boolean(expense || billing);
   }
 }

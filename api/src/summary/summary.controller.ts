@@ -1,13 +1,8 @@
-import {
-  Controller,
-  Get,
-  Query,
-  UseGuards,
-  ParseIntPipe,
-} from '@nestjs/common';
-import { SummaryService } from './summary.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { period, yearNumber } from '../common/input';
+import { SummaryService } from './summary.service';
 
 @UseGuards(JwtAuthGuard)
 @Controller('api/summary')
@@ -15,19 +10,17 @@ export class SummaryController {
   constructor(private readonly summaryService: SummaryService) {}
 
   @Get()
-  async getSummary(
-    @Query('year', ParseIntPipe) year: number,
-    @Query('month', ParseIntPipe) month: number,
-    @CurrentUser() user: any,
+  getSummary(
+    @Query('year') year: unknown,
+    @Query('month') month: unknown,
+    @CurrentUser() user: { id: string },
   ) {
-    return this.summaryService.forMonth(user.id, year, month);
+    const selected = period(year, month);
+    return this.summaryService.forMonth(user.id, selected.year, selected.month);
   }
 
   @Get('annual')
-  async getAnnual(
-    @Query('year', ParseIntPipe) year: number,
-    @CurrentUser() user: any,
-  ) {
-    return this.summaryService.forYear(user.id, year);
+  getAnnual(@Query('year') year: unknown, @CurrentUser() user: { id: string }) {
+    return this.summaryService.forYear(user.id, yearNumber(year));
   }
 }

@@ -1,53 +1,53 @@
-export interface TotalStrategy {
-  calculate(items: any[]): number;
+import { cents, reais } from '../money';
+
+export interface MonetaryEntry {
+  value: number;
+  categoryId: string;
+  status?: string;
+  color?: string;
 }
 
-export class SumValueStrategy implements TotalStrategy {
-  calculate(items: any[]): number {
-    return Number(
-      items.reduce((acc, item) => acc + Number(item.value || 0), 0).toFixed(2),
-    );
+export class SumValueStrategy {
+  calculate(items: readonly MonetaryEntry[]) {
+    return items.reduce((total, item) => total + cents(item.value), 0n);
   }
 }
 
-export class FilteredSumStrategy implements TotalStrategy {
-  constructor(
-    private readonly field: string,
-    private readonly equals: any,
-  ) {}
+export class FilteredSumStrategy {
+  constructor(private readonly status: string) {}
 
-  calculate(items: any[]): number {
-    return Number(
-      items
-        .filter((i) => i[this.field] === this.equals)
-        .reduce((acc, item) => acc + Number(item.value || 0), 0)
-        .toFixed(2),
+  calculate(items: readonly MonetaryEntry[]) {
+    return items.reduce(
+      (total, item) =>
+        item.status === this.status ? total + cents(item.value) : total,
+      0n,
     );
   }
 }
 
 export class CommittedPercentageStrategy {
-  calculate(totalIncome: number, totalExpenses: number): number {
-    if (totalIncome <= 0) {
-      return 0.0;
-    }
-    return Number(((totalExpenses / totalIncome) * 100.0).toFixed(2));
+  calculate(totalIncome: bigint, totalExpenses: bigint) {
+    if (totalIncome <= 0n) return 0;
+    const scaled = totalExpenses * 10_000n;
+    const rounded =
+      scaled < 0n
+        ? (scaled - totalIncome / 2n) / totalIncome
+        : (scaled + totalIncome / 2n) / totalIncome;
+    return reais(rounded);
   }
 }
 
 export class GroupByTypeStrategy {
-  calculate(items: any[]): { type: string; value: number }[] {
-    const bucket: Record<string, number> = {};
-
-    for (const it of items) {
-      const t = it.type || 'OTHER';
-      bucket[t] = (bucket[t] || 0.0) + Number(it.value || 0.0);
-    }
-
-    return Object.entries(bucket).map(([k, v]) => ({
-      type: k,
-      value: Number(v.toFixed(2)),
-    }));
+  calculate(items: readonly MonetaryEntry[]) {
+    // The former billing and expense type enums were removed with the category migration.
+    return items.length
+      ? [
+          {
+            type: 'OTHER',
+            value: reais(new SumValueStrategy().calculate(items)),
+          },
+        ]
+      : [];
   }
 }
 
@@ -58,27 +58,29 @@ export interface CategoryInfo {
 
 export class GroupByCategoryStrategy {
   calculate(
-    items: any[],
-    categories: CategoryInfo[],
-  ): { categoryId: string; categoryName: string; value: number; color: string }[] {
-    const categoryById = new Map(categories.map((c) => [c.id, c]));
-    const bucket: Record<string, number> = {};
-    const colorById: Record<string, string> = {};
-
-    for (const it of items) {
-      const id = it.categoryId || 'OTHER';
-      bucket[id] = (bucket[id] || 0.0) + Number(it.value || 0.0);
-      if (!colorById[id] && it.color) colorById[id] = it.color;
+    items: readonly MonetaryEntry[],
+    categories: readonly CategoryInfo[],
+    sorted = false,
+  ) {
+    const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
+    const buckets = new Map<string, { value: bigint; color?: string }>();
+    for (const item of items) {
+      const prior = buckets.get(item.categoryId);
+      buckets.set(item.categoryId, {
+        value: (prior?.value ?? 0n) + cents(item.value),
+        color: prior?.color || item.color,
+      });
     }
-
-    return Object.entries(bucket).map(([categoryId, value]) => {
-      const category = categoryById.get(categoryId);
-      return {
-        categoryId,
-        categoryName: category?.name || 'Outros',
-        value: Number(value.toFixed(2)),
-        color: colorById[categoryId] || '#820AD1',
-      };
-    });
+    const grouped = Array.from(buckets, ([categoryId, bucket]) => ({
+      categoryId,
+      categoryName: categoryNames.get(categoryId) ?? 'Outros',
+      value: bucket.value,
+      color: bucket.color || '#820AD1',
+    }));
+    if (sorted)
+      grouped.sort((a, b) =>
+        a.value === b.value ? 0 : a.value > b.value ? -1 : 1,
+      );
+    return grouped.map((item) => ({ ...item, value: reais(item.value) }));
   }
 }

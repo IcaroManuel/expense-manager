@@ -1,14 +1,38 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   UnauthorizedException,
-  ConflictException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { prismaError } from '../common/category';
+import { text } from '../common/input';
 import { PrismaService } from '../prisma/prisma.service';
 
 const SALT_ROUNDS = 12;
-const MIN_PASSWORD_LENGTH = 8;
+const FIRST_ACCESS = 'dividao:first-access';
+
+export function emailAddress(value: unknown): string {
+  const email = text(value, 'um e-mail', 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)) {
+    throw new BadRequestException('Informe um e-mail válido.');
+  }
+  return email;
+}
+
+function newPassword(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.length < 8 ||
+    Buffer.byteLength(value, 'utf8') > 72
+  ) {
+    throw new BadRequestException(
+      'Informe uma senha com pelo menos 8 caracteres e até 72 bytes.',
+    );
+  }
+  return value;
+}
 
 @Injectable()
 export class AuthService {
@@ -22,81 +46,116 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       name: user.name,
+      purpose: 'session',
     });
   }
 
-  private validatePasswordStrength(password: string) {
-    if (!password || password.length < MIN_PASSWORD_LENGTH) {
-      throw new UnauthorizedException(
-        `Senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
-      );
-    }
-  }
+  async login(emailInput: unknown, password: unknown) {
+    const email = emailAddress(emailInput);
+    if (typeof password !== 'string' || !password)
+      throw new BadRequestException('Informe a senha.');
 
-  async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({ where: { email } });
-
-    // Mensagem genérica de propósito — não revela se o email existe ou não
-    const genericError = new UnauthorizedException('Email ou senha inválidos.');
-
+    const genericError = new UnauthorizedException(
+      'E-mail ou senha inválidos.',
+    );
     if (!user) throw genericError;
-
-    if (!user.password) {
+    if (!user.password)
       throw new UnauthorizedException(
-        'Esta conta ainda não tem senha definida. Use "Primeiro acesso" para criar uma.',
+        'Solicite um link de primeiro acesso para definir sua senha.',
       );
-    }
-
-    const matches = await bcrypt.compare(password, user.password);
-    if (!matches) throw genericError;
-
+    if (!(await bcrypt.compare(password, user.password))) throw genericError;
     return user;
   }
 
-  async registerUser(email: string, name: string, password: string) {
-    this.validatePasswordStrength(password);
-
-    const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      throw new ConflictException('Email já cadastrado. Faça o login.');
+  async registerUser(
+    emailInput: unknown,
+    nameInput: unknown,
+    passwordInput: unknown,
+  ) {
+    const email = emailAddress(emailInput);
+    const name = text(nameInput, 'um nome');
+    const password = newPassword(passwordInput);
+    if (
+      await this.prisma.user.findUnique({
+        where: { email },
+        select: { id: true },
+      })
+    ) {
+      throw new ConflictException('E-mail já cadastrado. Faça o login.');
     }
 
-    const hashed = await bcrypt.hash(password, SALT_ROUNDS);
-    return this.prisma.user.create({
-      data: { email, name, password: hashed },
-    });
+    try {
+      return await this.prisma.user.create({
+        data: {
+          email,
+          name,
+          password: await bcrypt.hash(password, SALT_ROUNDS),
+        },
+      });
+    } catch (error) {
+      if (prismaError(error, 'P2002'))
+        throw new ConflictException('E-mail já cadastrado. Faça o login.');
+      throw error;
+    }
   }
 
-  /**
-   * Migração única para contas criadas antes da senha existir.
-   * Usa email + nome (igual ao login antigo) só como prova de identidade
-   * para permitir a criação da senha pela primeira vez.
-   * Depois que a senha é definida, esse endpoint não funciona mais pra essa conta.
-   */
-  async setInitialPassword(email: string, name: string, password: string) {
-    this.validatePasswordStrength(password);
-
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      throw new UnauthorizedException('Usuário não encontrado.');
-    }
-    if (user.password) {
-      throw new ConflictException(
-        'Esta conta já tem senha definida. Use o login normal.',
-      );
-    }
-    if (user.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
-      throw new UnauthorizedException('Nome incorreto para este email.');
-    }
-
-    const hashed = await bcrypt.hash(password, SALT_ROUNDS);
-    return this.prisma.user.update({
+  async issueFirstAccess(emailInput: unknown): Promise<string> {
+    const email = emailAddress(emailInput);
+    const user = await this.prisma.user.findUnique({
       where: { email },
-      data: { password: hashed },
+      select: { id: true, password: true },
     });
+    if (!user || user.password !== null)
+      throw new BadRequestException('Conta indisponível para primeiro acesso.');
+    return this.jwtService.sign(
+      { sub: user.id, purpose: FIRST_ACCESS },
+      { audience: FIRST_ACCESS, expiresIn: '20m' },
+    );
   }
 
-  async findUserByEmail(email: string) {
-    return this.prisma.user.findUnique({ where: { email } });
+  async setInitialPassword(tokenInput: unknown, passwordInput: unknown) {
+    const password = newPassword(passwordInput);
+    const token = text(tokenInput, 'um link válido de primeiro acesso', 2048);
+    const id = this.firstAccessUserId(token);
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user || user.password !== null)
+      throw new UnauthorizedException('Link expirado ou já utilizado.');
+
+    const hash = await bcrypt.hash(password, SALT_ROUNDS);
+    const updated = await this.prisma.user.updateMany({
+      where: { id, password: null },
+      data: { password: hash },
+    });
+    if (updated.count !== 1)
+      throw new UnauthorizedException('Link expirado ou já utilizado.');
+    return user;
+  }
+
+  async findUser(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new UnauthorizedException('Sessão inválida.');
+    return user;
+  }
+
+  private firstAccessUserId(token: string) {
+    try {
+      const claims = this.jwtService.verify<{ sub?: string; purpose?: string }>(
+        token,
+        {
+          audience: FIRST_ACCESS,
+          algorithms: ['HS256'],
+        },
+      );
+      if (
+        claims.purpose === FIRST_ACCESS &&
+        typeof claims.sub === 'string' &&
+        claims.sub
+      )
+        return claims.sub;
+    } catch {
+      throw new UnauthorizedException('Link expirado ou inválido.');
+    }
+    throw new UnauthorizedException('Link expirado ou inválido.');
   }
 }

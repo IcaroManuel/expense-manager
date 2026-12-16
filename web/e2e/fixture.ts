@@ -53,7 +53,7 @@ export const test = base.extend<{
           signedIn = false;
           return reply({});
         }
-        if (['login', 'register', 'session'].includes(id)) {
+        if (['login', 'register', 'set-initial-password'].includes(id)) {
           signedIn = true;
           return reply(user);
         }
@@ -102,7 +102,7 @@ export const test = base.extend<{
         const records = group === 'billings' ? billings : expenses;
         if (method === 'GET') return reply(samePeriod ? records : []);
         if (method === 'POST') {
-          const created = { id: 'new-' + group, ...body };
+          const created = { id: 'new-' + group, ...body, ...(group === 'expenses' ? { dueDateRequired: true, status: 'PENDING' } : {}) };
           records.push(created);
           return reply(created, 201);
         }

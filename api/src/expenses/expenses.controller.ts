@@ -1,24 +1,58 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
+  BadRequestException,
   Body,
-  Query,
-  Param,
-  UseGuards,
-  NotFoundException,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
-  ParseIntPipe,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  ExpensesService,
-  type ExpenseCreate,
-  type ExpenseUpdate,
-} from './expenses.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import {
+  calendarDate,
+  choice,
+  objectBody,
+  period,
+  scope,
+  text,
+} from '../common/input';
+import { amountInput } from '../common/money';
+import { ExpensesService, type ExpenseUpdate } from './expenses.service';
+
+const statuses = ['PENDING', 'PAID'] as const;
+
+function endPeriod({ endYear, endMonth }: Record<string, unknown>) {
+  if (endYear === undefined && endMonth === undefined) return undefined;
+  if (endYear === null && endMonth === null) return null;
+  return period(endYear, endMonth);
+}
+
+function changes(payload: Record<string, unknown>): ExpenseUpdate {
+  const result: ExpenseUpdate = {};
+  if (payload.categoryId !== undefined)
+    result.categoryId = text(payload.categoryId, 'uma categoria');
+  if (payload.value !== undefined) result.value = amountInput(payload.value);
+  if (payload.status !== undefined)
+    result.status = choice(payload.status, 'Status', statuses);
+  if (payload.date !== undefined) result.date = calendarDate(payload.date);
+  if (payload.color !== undefined) {
+    if (
+      typeof payload.color !== 'string' ||
+      !/^#[\da-f]{6}$/i.test(payload.color)
+    ) {
+      throw new BadRequestException('Informe uma cor hexadecimal válida.');
+    }
+    result.color = payload.color;
+  }
+  const end = endPeriod(payload);
+  if (end !== undefined) result.end = end;
+  return result;
+}
 
 @UseGuards(JwtAuthGuard)
 @Controller('api/expenses')
@@ -26,61 +60,70 @@ export class ExpensesController {
   constructor(private readonly expensesService: ExpensesService) {}
 
   @Get()
-  async listExpenses(
-    @Query('year', ParseIntPipe) year: number,
-    @Query('month', ParseIntPipe) month: number,
-    @CurrentUser() user: any,
+  listExpenses(
+    @Query('year') year: unknown,
+    @Query('month') month: unknown,
+    @CurrentUser() user: { id: string },
   ) {
-    return this.expensesService.listForMonth(user.id, year, month);
+    const parsed = period(year, month);
+    return this.expensesService.listForMonth(
+      user.id,
+      parsed.year,
+      parsed.month,
+    );
   }
 
   @Post()
-  async createExpense(
-    @Body() payload: ExpenseCreate,
-    @CurrentUser() user: any,
-  ) {
-    return this.expensesService.create(user.id, payload);
+  createExpense(@Body() body: unknown, @CurrentUser() user: { id: string }) {
+    const payload = objectBody(body);
+    const fields = changes(payload);
+    period(payload.year, payload.month);
+    if (!fields.date)
+      throw new BadRequestException('Informe a data de vencimento.');
+    return this.expensesService.create(user.id, {
+      date: fields.date,
+      color: fields.color,
+      end: fields.end,
+      categoryId: text(payload.categoryId, 'uma categoria'),
+      value: amountInput(payload.value),
+    });
   }
 
   @Patch(':id')
-  async updateExpense(
+  updateExpense(
     @Param('id') id: string,
-    @Body() payload: ExpenseUpdate,
-    @Query('year', ParseIntPipe) year: number,
-    @Query('month', ParseIntPipe) month: number,
-    @CurrentUser() user: any,
+    @Body() body: unknown,
+    @Query('year') year: unknown,
+    @Query('month') month: unknown,
+    @CurrentUser() user: { id: string },
   ) {
-    const updated = await this.expensesService.update(
+    const fields = changes(objectBody(body));
+    if (!Object.keys(fields).length)
+      throw new BadRequestException(
+        'Informe os dados da despesa que deseja alterar.',
+      );
+    return this.expensesService.update(
       user.id,
       id,
-      payload,
-      year,
-      month,
+      fields,
+      period(year, month),
     );
-    if (!updated) {
-      throw new NotFoundException('Expense not found');
-    }
-    return updated;
   }
 
   @Delete(':id')
   @HttpCode(204)
-  async deleteExpense(
+  deleteExpense(
     @Param('id') id: string,
-    @Query('year', ParseIntPipe) year: number,
-    @Query('month', ParseIntPipe) month: number,
-    @Query('scope') scope: string = 'month',
-    @CurrentUser() user: any,
+    @Query('year') year: unknown,
+    @Query('month') month: unknown,
+    @Query('scope') requestedScope: unknown,
+    @CurrentUser() user: { id: string },
   ) {
-    let ok = false;
-    if (scope === 'all') {
-      ok = await this.expensesService.deleteTemplate(user.id, id);
-    } else {
-      ok = await this.expensesService.deleteForMonth(user.id, id, year, month);
-    }
-
-    if (!ok) {
-      throw new NotFoundException('Expense not found');
-    }
+    return this.expensesService.remove(
+      user.id,
+      id,
+      period(year, month),
+      scope(requestedScope),
+    );
   }
 }
