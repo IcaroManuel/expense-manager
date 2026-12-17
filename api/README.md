@@ -67,6 +67,19 @@ npm run auth:first-access -- pessoa@example.com
 
 Entregue o link somente ao titular verificado. O link expira em 20 minutos e só permite definir a senha uma vez.
 
+## Deploy no Render
+
+Deixe **Root Directory** vazio para usar o lockfile e a versão do Node da raiz do repositório. A variável `NODE_VERSION` do Render tem precedência sobre `.node-version`.
+
+| Configuração | Valor |
+| --- | --- |
+| Build Command | `npm ci --workspace=api --include=dev && npm run build --workspace=api` |
+| Start Command | `npm run start:prod --workspace=api` |
+
+O build instala o workspace da API e gera o Prisma Client a partir do schema atual antes de executar o Nest. A API usa o `DATABASE_URL` do serviço no Render para conectar ao Neon.
+
+Antes de publicar uma versão com alterações de schema, execute `npx prisma migrate deploy` na pasta `api` com o `DATABASE_URL` do banco de destino. Se o serviço oferecer **Pre-Deploy Command**, use `npm exec --workspace=api -- prisma migrate deploy` nessa etapa.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
