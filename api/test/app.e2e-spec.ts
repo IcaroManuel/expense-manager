@@ -233,6 +233,51 @@ describe('API do Dividão', () => {
       );
   });
 
+  it('mantém o cifrão nas entradas e permite editar o ícone das saídas com lançamentos', async () => {
+    const { body: incoming } = await asUser(http().post(categories))
+      .send({ name: 'Receita de teste', type: 'INCOME', icon: 'Gift' })
+      .expect(201);
+    expect(incoming.icon).toBe('DollarSign');
+
+    await prisma.category.update({
+      where: { id: incoming.id },
+      data: { icon: 'Gift' },
+    });
+    const { body: catalog } = await asUser(http().get(categories)).expect(200);
+    expect(catalog).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: incoming.id, icon: 'DollarSign' }),
+      ]),
+    );
+    const { body: reeditedIncome } = await asUser(
+      http().patch(categories + '/' + incoming.id),
+    )
+      .send({ icon: 'CreditCard' })
+      .expect(200);
+    expect(reeditedIncome.icon).toBe('DollarSign');
+
+    const { body: outgoing } = await asUser(http().post(categories))
+      .send({
+        name: 'Esporte de teste',
+        type: 'EXPENSE',
+        icon: 'Dumbbell',
+        color: '#8B5CF6',
+      })
+      .expect(201);
+    expect(outgoing.icon).toBe('Dumbbell');
+    await expense(2036, 1, { categoryId: outgoing.id }).expect(201);
+    const { body: updated } = await asUser(
+      http().patch(categories + '/' + outgoing.id),
+    )
+      .send({ icon: 'Bus' })
+      .expect(200);
+    expect(updated).toMatchObject({
+      name: outgoing.name,
+      icon: 'Bus',
+      color: '#8B5CF6',
+    });
+  });
+
   it('usa a cor atual da categoria nos lançamentos e nos resumos do período', async () => {
     await asUser(http().post(categories))
       .send({ name: 'Cor inválida', type: 'EXPENSE', color: '#abc' })

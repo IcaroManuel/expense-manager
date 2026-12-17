@@ -60,12 +60,26 @@ export class CategoriesController {
       payload.type === undefined
         ? undefined
         : choice(payload.type, 'Tipo de categoria', categoryTypes);
+    const icon =
+      payload.icon === undefined
+        ? undefined
+        : text(payload.icon, 'um ícone', 80);
     const color = optionalColor(payload.color);
-    if (name === undefined && type === undefined && color === undefined)
+    if (
+      name === undefined &&
+      type === undefined &&
+      icon === undefined &&
+      color === undefined
+    )
       throw new BadRequestException(
-        'Informe o nome, o tipo ou a cor da categoria.',
+        'Informe o nome, o tipo, o ícone ou a cor da categoria.',
       );
-    return this.categoriesService.update(user.id, id, { name, type, color });
+    return this.categoriesService.update(user.id, id, {
+      name,
+      type,
+      icon,
+      color,
+    });
   }
 
   @Delete(':id')

@@ -19,22 +19,33 @@ test('início abre a fatura e análises ordenam as despesas por valor', async ({
     .toHaveText(['Moradia', 'Alimentação']);
 });
 
-test('cor editada na categoria aparece na fatura e na legenda das análises', async ({ api, page }) => {
+test('cor e ícone editados na categoria aparecem na fatura', async ({ api, page }) => {
   await api.signIn('/categories');
   await page.getByRole('button', { name: 'Opções da categoria Alimentação' }).click();
   await page.getByRole('menuitem', { name: 'Editar categoria' }).click();
   const dialog = page.getByRole('dialog', { name: 'Editar categoria' });
+  const preview = dialog.locator('app-category-icon svg');
+  const originalIcon = await preview.innerHTML();
+  const restaurant = dialog.getByRole('button', { name: 'Restaurante', exact: true });
+  await restaurant.click();
+  await expect(restaurant).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => preview.innerHTML()).not.toBe(originalIcon);
+  const updatedIcon = await preview.innerHTML();
   await expect(dialog.getByRole('button', { name: 'Roxo' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('button', { name: 'Rosa' }).click();
   await expect(dialog.getByRole('button', { name: 'Rosa' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.locator('app-category-icon span')).toHaveCSS('--category-color', '#EC4899');
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toHaveCount(0);
+  expect(api.calls.find(call => call.method === 'PATCH' && call.url.pathname.endsWith('/categories/food'))?.body)
+    .toMatchObject({ icon: 'Utensils', color: '#EC4899' });
   await expect(page.getByRole('listitem').filter({ hasText: 'Alimentação' }).locator('app-category-icon span'))
     .toHaveCSS('--category-color', '#EC4899');
   await page.goto(`/dashboard?year=${year}&month=${month}`);
   await page.getByRole('button', { name: 'Saídas', exact: true }).click();
-  await expect(page.getByTestId('expense-item-expense').locator('app-category-icon span')).toHaveCSS('--category-color', '#EC4899');
+  const expenseIcon = page.getByTestId('expense-item-expense').locator('app-category-icon');
+  await expect(expenseIcon.locator('span')).toHaveCSS('--category-color', '#EC4899');
+  expect(await expenseIcon.locator('svg').innerHTML()).toBe(updatedIcon);
   await page.getByTestId('nav-link-analytics').click();
   await page.getByRole('heading', { name: 'Despesas por categoria' }).scrollIntoViewIfNeeded();
   await expect(page.getByTestId('spending-category-list').getByRole('listitem').filter({ hasText: 'Alimentação' })
@@ -87,6 +98,9 @@ test('categoria abre select sobre o dialog, fecha e edita pelo menu', async ({ a
   const dialog = page.getByRole('dialog', { name: 'Nova categoria' });
   const select = dialog.getByLabel('Tipo', { exact: true });
   await expect(dialog).toBeVisible();
+  const gym = dialog.getByRole('button', { name: 'Academia', exact: true });
+  await gym.click();
+  await expect(gym).toHaveAttribute('aria-pressed', 'true');
   await select.click();
   await expect(page.getByRole('option', { name: 'Entrada', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -94,17 +108,19 @@ test('categoria abre select sobre o dialog, fecha e edita pelo menu', async ({ a
   await expect(dialog).toBeVisible();
   await select.click();
   await page.getByRole('option', { name: 'Entrada', exact: true }).click();
+  await expect(gym).toHaveCount(0);
   await dialog.getByLabel('Nome', { exact: true }).fill('Freelance');
   await dialog.getByRole('button', { name: 'Turquesa' }).click();
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toHaveCount(0);
   expect(api.calls.find(call => call.method === 'POST' && call.url.pathname.endsWith('/categories'))?.body)
-    .toMatchObject({ name: 'Freelance', type: 'INCOME', color: '#14B8A6' });
+    .toMatchObject({ name: 'Freelance', type: 'INCOME', icon: 'DollarSign', color: '#14B8A6' });
   await page.getByRole('button', { name: 'Entradas', exact: true }).click();
   await page.getByRole('searchbox').fill('freel');
   await expect(page.getByText('Freelance', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Opções da categoria Freelance' }).click();
   await page.getByRole('menuitem', { name: 'Editar categoria' }).click();
+  await expect(page.getByRole('dialog').locator('app-category-icon-picker')).toHaveCount(0);
   await page.getByRole('dialog').getByLabel('Nome', { exact: true }).fill('Projeto');
   await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
   await page.getByRole('searchbox').fill('');

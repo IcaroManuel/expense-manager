@@ -86,7 +86,7 @@ export class Finance {
 
   categories() { return this.backend.get<Category[]>('/categories'); }
   createCategory(input: Pick<Category, 'name' | 'type' | 'icon' | 'color'>) { return this.backend.post<Category>('/categories', input); }
-  updateCategory(id: string, input: Pick<Category, 'name' | 'color'>) { return this.backend.patch<Category>('/categories/' + id, input); }
+  updateCategory(id: string, input: Pick<Category, 'name' | 'color' | 'icon'>) { return this.backend.patch<Category>('/categories/' + id, input); }
   deleteCategory(id: string) { return this.backend.delete('/categories/' + id); }
 
   billings(period: Period) {

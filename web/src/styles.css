@@ -180,8 +180,15 @@
 }
 
 app-category-icon .app-category-icon {
-  background: color-mix(in srgb, var(--category-color, var(--information)) 14%, var(--surface));
-  color: color-mix(in srgb, var(--category-color, var(--information)) 60%, var(--text-primary));
+  background: color-mix(in srgb, var(--category-color, var(--information)) var(--category-icon-fill, 14%), var(--surface));
+  color: inherit;
+}
+.invoice-entry .app-category-icon {
+  --category-icon-fill: 24%;
+  color: color-mix(in srgb, var(--category-color, var(--information)) var(--invoice-category-accent, 68%), var(--foreground));
+}
+.dark .invoice-entry {
+  --invoice-category-accent: 82%;
 }
 @media (max-width: 359px) {
   .invoice-entry { gap: 8px; }

@@ -27,7 +27,7 @@
         <ul class="divide-y divide-border rounded-2xl bg-surface px-4">
           @for (cat of visible(); track cat.id) {
             <li class="app-row py-2">
-              <app-category-icon [name]="cat.icon" [color]="cat.color" />
+              <app-category-icon [name]="cat.type === 'INCOME' ? incomeIcon : cat.icon" [color]="cat.color" />
               <span class="min-w-0 flex-1 break-words font-medium">{{ cat.name }}</span>
               <button type="button" [attr.aria-label]="'Opções da categoria ' + cat.name" [cdkMenuTriggerFor]="actions" [cdkMenuPosition]="menuPositions" class="app-icon-btn">
                 <ng-icon name="lucideEllipsis" size="19" />
@@ -49,13 +49,16 @@
   }
 </div>
 
-<app-dialog [open]="editing() !== null" [busy]="saving()" (dismissed)="editing.set(null)" title="Editar categoria" description="O nome e a cor são usados em todos os lançamentos desta categoria.">
+<app-dialog [open]="editing() !== null" [busy]="saving()" (dismissed)="editing.set(null)" title="Editar categoria" description="As mudanças aparecem também nos lançamentos existentes desta categoria.">
   <form [formGroup]="editForm" (ngSubmit)="save()" class="space-y-4">
     <div class="space-y-2">
       <label class="app-label" for="edit-category-name">Nome</label>
       <input id="edit-category-name" class="app-input" formControlName="name" [readOnly]="saving()" />
     </div>
-    <app-category-color-picker [control]="editForm.controls.color" [icon]="editing()?.icon" [disabled]="saving()" />
+    @if (editing()?.type === 'EXPENSE') {
+      <app-category-icon-picker [value]="selectedIcon()" [disabled]="saving()" (picked)="editForm.controls.icon.setValue($event)" />
+    }
+    <app-category-color-picker [control]="editForm.controls.color" [icon]="selectedIcon()" [disabled]="saving()" />
     <div class="app-dialog-footer">
       <button type="button" [disabled]="saving()" (click)="editing.set(null)" class="app-cancel">Cancelar</button>
       <button type="submit" [disabled]="saving()" class="app-save">{{ saving() ? 'Salvando...' : 'Salvar' }}</button>

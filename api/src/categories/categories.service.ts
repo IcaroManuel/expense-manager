@@ -7,15 +7,22 @@ import { CategoryType, Prisma } from '@prisma/client';
 import { prismaError } from '../common/category';
 import { PrismaService } from '../prisma/prisma.service';
 
+const incomeIcon = 'DollarSign';
+
 @Injectable()
 export class CategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list(userId: string, db: Prisma.TransactionClient = this.prisma) {
-    return db.category.findMany({
+  async list(userId: string, db: Prisma.TransactionClient = this.prisma) {
+    const categories = await db.category.findMany({
       where: { userId },
       orderBy: [{ type: 'asc' }, { name: 'asc' }],
     });
+    return categories.map((category) =>
+      category.type === 'INCOME' && category.icon !== incomeIcon
+        ? { ...category, icon: incomeIcon }
+        : category,
+    );
   }
 
   async create(
@@ -29,7 +36,13 @@ export class CategoriesService {
   ) {
     try {
       return await this.prisma.category.create({
-        data: { userId, name, type, icon, color },
+        data: {
+          userId,
+          name,
+          type,
+          icon: type === 'INCOME' ? incomeIcon : icon,
+          color,
+        },
       });
     } catch (error) {
       if (prismaError(error, 'P2002'))
@@ -41,7 +54,12 @@ export class CategoriesService {
   async update(
     userId: string,
     id: string,
-    fields: { name?: string; type?: CategoryType; color?: string },
+    fields: {
+      name?: string;
+      type?: CategoryType;
+      icon?: string;
+      color?: string;
+    },
   ) {
     try {
       return await this.prisma.atomic(async (db) => {
@@ -56,7 +74,12 @@ export class CategoriesService {
             'O tipo de uma categoria com lançamentos não pode ser alterado.',
           );
         }
-        return db.category.update({ where: { id, userId }, data: fields });
+        const type = fields.type ?? category.type;
+        const icon = type === 'INCOME' ? incomeIcon : fields.icon;
+        return db.category.update({
+          where: { id, userId },
+          data: { ...fields, icon },
+        });
       });
     } catch (error) {
       if (prismaError(error, 'P2002'))

@@ -9,6 +9,7 @@ import {
 } from '@ng-icons/lucide';
 import { skip } from 'rxjs';
 import { errorMessage } from '../../core/backend';
+import { incomeCategoryIcon } from '../../core/category-icons';
 import { Billing, Expense, Finance, Scope } from '../../core/finance';
 import { balanceChange } from '../../core/financial-view';
 import { Launches } from '../../core/launches';
@@ -35,6 +36,7 @@ type Movement = { kind: 'income'; entry: Billing } | { kind: 'expense'; entry: E
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Dashboard {
+  protected readonly incomeIcon = incomeCategoryIcon;
   protected readonly store = inject(DashboardStore);
   protected readonly launches = inject(Launches);
   private readonly finance = inject(Finance);
