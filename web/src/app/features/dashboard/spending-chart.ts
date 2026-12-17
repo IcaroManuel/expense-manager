@@ -3,12 +3,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import 'apexcharts/donut';
 import 'apexcharts/features/keyboard';
 import { ApexChart, ChartCoreComponent } from 'ng-apexcharts';
+import { categoryColor } from '../../core/category-icons';
 import { CategoryBucket } from '../../core/finance';
 import { formatBRL, percent } from '../../core/money';
 import { Theme } from '../../core/theme';
 import { Money } from '../../ui/design';
-
-const palette = ['blue', 'violet', 'cyan', 'orange', 'pink', 'indigo', 'teal'];
 
 @Component({
   selector: 'app-spending-chart',
@@ -30,7 +29,9 @@ export class SpendingChart {
     sparkline: { enabled: true }, animations: { enabled: false },
     foreColor: this.style().getPropertyValue('--text-secondary').trim(), toolbar: { show: false },
   }));
-  protected readonly colors = computed(() => palette.map(color => this.style().getPropertyValue('--chart-' + color).trim()));
+  protected readonly colors = computed(() => this.buckets().map(bucket => bucket.color ?? (
+    bucket.categoryId ? categoryColor() : this.style().getPropertyValue('--text-secondary').trim()
+  )));
   protected readonly series = computed(() => this.buckets().map(item => Number(item.value)));
   protected readonly labels = computed(() => this.buckets().map(item => item.categoryName));
   protected readonly percent = percent;

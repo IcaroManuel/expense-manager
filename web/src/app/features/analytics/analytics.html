@@ -78,7 +78,10 @@
           <ul class="divide-y divide-border">
             @for (item of data.inflow; track item.categoryId) {
               <li class="app-row justify-between py-2">
-                <span class="min-w-0 break-words">{{ item.categoryName }}</span>
+                <span class="flex min-w-0 items-center gap-2 break-words">
+                  <span class="size-2 shrink-0 rounded-full bg-information" [style.background-color]="item.color" aria-hidden="true"></span>
+                  {{ item.categoryName }}
+                </span>
                 <div class="shrink-0 text-right"><app-money class="app-money-small" [value]="item.value" />
                   <span class="block text-xs text-muted-foreground">{{ percent(item.value, data.income).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) }}%</span></div>
               </li>

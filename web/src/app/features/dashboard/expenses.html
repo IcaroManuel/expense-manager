@@ -59,17 +59,6 @@
         <p class="text-xs text-muted-foreground">{{ request().entry?.recurring ? 'A alteração remove as parcelas futuras pendentes e mantém esta parcela.' : 'Sem término definido, a despesa fica restrita a este mês.' }}</p>
       }
     </div>
-    <div class="space-y-2">
-      <span class="app-label">Cor da despesa</span>
-      <div data-testid="expense-color-picker" class="grid grid-cols-4 sm:grid-cols-6 gap-2">
-        @for (color of colors; track color.value) {
-          @let selected = form.controls.color.value === color.value;
-          <button type="button" (click)="form.controls.color.setValue(color.value)" [title]="color.label" [attr.aria-label]="color.label"
-            [attr.aria-pressed]="selected" [style.background]="color.value" class="min-h-11 w-full rounded-xl border transition-all duration-150"
-            [class]="selected ? 'ring-2 ring-offset-2 ring-primary border-transparent scale-105' : 'border-border hover:scale-105'"></button>
-        }
-      </div>
-    </div>
     <div class="app-dialog-footer">
       <button type="button" data-testid="expense-cancel-btn" [disabled]="submitting()" (click)="launches.close()" class="app-cancel">Cancelar</button>
       <button type="submit" data-testid="expense-submit-btn" [disabled]="submitting() || catalog().loading" class="app-save-expense">{{ submitting() ? 'Salvando...' : request().entry ? 'Atualizar' : 'Salvar' }}</button>

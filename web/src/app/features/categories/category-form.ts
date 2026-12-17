@@ -2,16 +2,17 @@ import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } fro
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { errorMessage } from '../../core/backend';
-import { categoryIconAssets, categoryIcons } from '../../core/category-icons';
+import { categoryColor, categoryIconAssets, categoryIcons } from '../../core/category-icons';
 import { CategoryType, Finance } from '../../core/finance';
 import { Launches } from '../../core/launches';
 import { Notifications } from '../../core/notifications';
 import { Dialog } from '../../ui/dialog';
 import { Select } from '../../ui/select';
+import { CategoryColorPicker } from './category-color-picker';
 
 @Component({
   selector: 'app-category-form',
-  imports: [Dialog, NgIcon, ReactiveFormsModule, Select],
+  imports: [CategoryColorPicker, Dialog, NgIcon, ReactiveFormsModule, Select],
   providers: [provideIcons(categoryIconAssets)],
   templateUrl: './category-form.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,7 +25,9 @@ export class CategoryForm implements OnInit {
   private readonly forms = inject(FormBuilder).nonNullable;
 
   protected readonly submitting = signal(false);
-  protected readonly form = this.forms.group({ name: '', type: this.forms.control<CategoryType>('EXPENSE'), icon: 'Tag' });
+  protected readonly form = this.forms.group({
+    name: '', type: this.forms.control<CategoryType>('EXPENSE'), icon: 'Tag', color: this.forms.control<string>(categoryColor()),
+  });
   protected readonly icons = Object.entries(categoryIcons).map(([name, data]) => ({ name, ...data }));
   protected readonly types = [{ value: 'INCOME', label: 'Entrada' }, { value: 'EXPENSE', label: 'Saída' }];
 

@@ -3,6 +3,13 @@ import { Prisma } from '@prisma/client';
 import { Period } from '../common/input';
 import { PrismaService } from '../prisma/prisma.service';
 
+const categoryColor = {
+  category: { select: { color: true } },
+} satisfies Prisma.ExpenseInclude;
+export type ExpenseWithCategoryColor = Prisma.ExpenseGetPayload<{
+  include: typeof categoryColor;
+}>;
+
 @Injectable()
 export class ExpenseRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -13,6 +20,7 @@ export class ExpenseRepository {
     db: Prisma.TransactionClient = this.prisma,
   ) {
     return db.expense.findMany({
+      include: categoryColor,
       where: {
         userId,
         OR: [
@@ -48,6 +56,7 @@ export class ExpenseRepository {
     db: Prisma.TransactionClient = this.prisma,
   ) {
     return db.expense.findMany({
+      include: categoryColor,
       where: {
         userId,
         OR: [
@@ -68,7 +77,7 @@ export class ExpenseRepository {
     data: Prisma.ExpenseUncheckedCreateInput,
     db: Prisma.TransactionClient,
   ) {
-    return db.expense.create({ data });
+    return db.expense.create({ data, include: categoryColor });
   }
 
   async insertMany(
@@ -96,7 +105,11 @@ export class ExpenseRepository {
     data: Prisma.ExpenseUncheckedUpdateInput,
     db: Prisma.TransactionClient,
   ) {
-    return db.expense.update({ where: { userId, id }, data });
+    return db.expense.update({
+      where: { userId, id },
+      data,
+      include: categoryColor,
+    });
   }
 
   async updateGroupEnd(

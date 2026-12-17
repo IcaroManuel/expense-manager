@@ -5,8 +5,8 @@ const now = new Date();
 export const year = now.getFullYear();
 export const month = now.getMonth() + 1;
 export const categories = [
-  { id: 'food', name: 'Alimentação', type: 'EXPENSE', icon: 'Apple' },
-  { id: 'salary', name: 'Salário', type: 'INCOME', icon: 'DollarSign' },
+  { id: 'food', name: 'Alimentação', type: 'EXPENSE', icon: 'Apple', color: '#8B5CF6' },
+  { id: 'salary', name: 'Salário', type: 'INCOME', icon: 'DollarSign', color: '#14B8A6' },
 ];
 
 export const test = base.extend<{
@@ -63,10 +63,10 @@ export const test = base.extend<{
         totalIncome: 2500.08, totalExpenses: stress ? 987656821.17 : 225.19, balance: stress ? -987654321.09 : 2274.89,
         totalPaid: 200, totalPending: 25.19, committedPercentage: 9,
         expensesByCategory: [
-          { categoryId: 'food', categoryName: 'Alimentação', value: 25.19, color: '#820AD1' },
+          { categoryId: 'food', categoryName: 'Alimentação', value: 25.19, color: categoryList.find(item => item.id === 'food')?.color },
           { categoryId: 'housing', categoryName: 'Moradia', value: 200, color: '#4A6B4A' },
         ],
-        incomeByCategory: [{ categoryId: 'salary', categoryName: 'Salário', value: 2500.08 }],
+        incomeByCategory: [{ categoryId: 'salary', categoryName: 'Salário', value: 2500.08, color: categoryList.find(item => item.id === 'salary')?.color }],
       };
       if (group === 'summary') {
         if (id === 'annual') {

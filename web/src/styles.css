@@ -73,13 +73,6 @@
   --information: #2563EB;
   --on-primary: #FFFFFF;
   --backdrop: rgb(15 23 42 / 38%);
-  --chart-blue: #3B82F6;
-  --chart-violet: #8B5CF6;
-  --chart-cyan: #06B6D4;
-  --chart-orange: #F59E0B;
-  --chart-pink: #EC4899;
-  --chart-indigo: #6366F1;
-  --chart-teal: #14B8A6;
 }
 .dark {
   color-scheme: dark;
@@ -186,10 +179,10 @@
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
-.app-category-icon[data-tone=""] {
+app-category-icon .app-category-icon {
   background: color-mix(in srgb, var(--category-color, var(--information)) 14%, var(--surface));
+  color: color-mix(in srgb, var(--category-color, var(--information)) 60%, var(--text-primary));
 }
-.app-category-icon[data-tone="expense"] { border: 1px solid var(--category-color, transparent); }
 @media (max-width: 359px) {
   .invoice-entry { gap: 8px; }
   .invoice-entry .app-money { --money-room: 10rem; }

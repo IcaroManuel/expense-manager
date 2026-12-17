@@ -233,6 +233,79 @@ describe('API do Dividão', () => {
       );
   });
 
+  it('usa a cor atual da categoria nos lançamentos e nos resumos do período', async () => {
+    await asUser(http().post(categories))
+      .send({ name: 'Cor inválida', type: 'EXPENSE', color: '#abc' })
+      .expect(400);
+    const { body: expenseCategory } = await asUser(http().post(categories))
+      .send({ name: 'Cursos', type: 'EXPENSE', color: '#8b5cf6' })
+      .expect(201);
+    expect(expenseCategory.color).toBe('#8B5CF6');
+    const { body: incomeCategory } = await asUser(http().post(categories))
+      .send({ name: 'Bônus', type: 'INCOME' })
+      .expect(201);
+    expect(incomeCategory.color).toBe('#3B82F6');
+
+    const { body: created } = await expense(2035, 1, {
+      categoryId: expenseCategory.id,
+      color: '#FFFFFF',
+      endYear: 2035,
+      endMonth: 2,
+    }).expect(201);
+    expect(created).toMatchObject({ color: '#8B5CF6', status: 'PENDING' });
+    await billing(2035, 1, { categoryId: incomeCategory.id }).expect(201);
+
+    const expenseCategoryPath = categories + '/' + expenseCategory.id;
+    await asUser(http().patch(expenseCategoryPath), otherToken)
+      .send({ color: '#000000' })
+      .expect(404);
+    await asUser(http().patch(expenseCategoryPath))
+      .send({ color: null })
+      .expect(400);
+    await asUser(http().patch(expenseCategoryPath))
+      .send({ color: '#ec4899' })
+      .expect(200);
+    await asUser(http().patch(categories + '/' + incomeCategory.id))
+      .send({ color: '#14B8A6' })
+      .expect(200);
+
+    const expenseBucket = {
+      categoryId: expenseCategory.id,
+      categoryName: 'Cursos',
+      color: '#EC4899',
+      value: 12.34,
+    };
+    const incomeBucket = {
+      categoryId: incomeCategory.id,
+      categoryName: 'Bônus',
+      color: '#14B8A6',
+      value: 100.25,
+    };
+    expect(await read(expenses, 2035, 1)).toEqual([
+      expect.objectContaining({
+        id: created.id,
+        color: '#EC4899',
+        value: 12.34,
+      }),
+    ]);
+    const monthly = await asUser(http().get(month(summary, 2035, 1))).expect(
+      200,
+    );
+    expect(monthly.body).toMatchObject({
+      totalExpenses: 12.34,
+      totalIncome: 100.25,
+      expensesByCategory: [expenseBucket],
+      incomeByCategory: [incomeBucket],
+    });
+    const annual = await asUser(
+      http().get(summary + '/annual?year=2035'),
+    ).expect(200);
+    expect(annual.body).toMatchObject({
+      expensesByCategory: [{ ...expenseBucket, value: 24.68 }],
+      incomeByCategory: [incomeBucket],
+    });
+  });
+
   it.each([0, -1.01, 10.005, 100000000, 'texto', null])(
     'rejeita o valor monetário inválido %p',
     async (value) => {

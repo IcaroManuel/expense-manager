@@ -67,11 +67,12 @@
         @if (store.billings().length) {
           <ul class="app-panel divide-y divide-border py-0" data-testid="billing-list">
             @for (entry of store.billings(); track entry.id) {
+              @let category = categories().get(entry.categoryId);
               <li class="py-2" [attr.data-testid]="'billing-item-' + entry.id">
                 <div class="app-row invoice-entry">
-                  <app-category-icon tone="income" [name]="categories().get(entry.categoryId)?.icon" />
+                  <app-category-icon [name]="category?.icon" [color]="category?.color" />
                   <div class="min-w-0 flex-1">
-                    <p class="break-words font-semibold">{{ categories().get(entry.categoryId)?.name || 'Entrada' }}</p>
+                    <p class="break-words font-semibold">{{ category?.name || 'Entrada' }}</p>
                     <p class="break-words text-xs text-muted-foreground">{{ entry.recurring ? 'Recorrente' : 'Avulsa' }}{{ entry.description ? ' · ' + entry.description : '' }}</p>
                   </div>
                   <app-money class="min-w-0 text-right font-semibold" [value]="entry.value" />
@@ -96,11 +97,12 @@
         @if (expenses().length) {
           <ul class="app-panel divide-y divide-border py-0" data-testid="expense-list">
             @for (entry of expenses(); track entry.id) {
+              @let category = categories().get(entry.categoryId);
               <li class="py-2" [attr.data-testid]="'expense-item-' + entry.id">
                 <div class="app-row invoice-entry">
-                  <app-category-icon tone="expense" [name]="categories().get(entry.categoryId)?.icon" [color]="entry.color" />
+                  <app-category-icon [name]="category?.icon" [color]="category?.color" />
                   <div class="min-w-0 flex-1">
-                    <p class="break-words font-semibold">{{ categories().get(entry.categoryId)?.name || 'Despesa' }}</p>
+                    <p class="break-words font-semibold">{{ category?.name || 'Despesa' }}</p>
                     <button class="inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg text-left text-xs hover:underline" type="button"
                       [class]="entry.status === 'PAID' ? 'text-income' : 'text-pending'" [disabled]="busy()"
                       [attr.aria-label]="(entry.status === 'PAID' ? 'Paga' : 'Pendente') + ': alterar status da despesa'"

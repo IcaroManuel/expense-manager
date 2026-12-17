@@ -9,6 +9,8 @@ import { ExpensesService } from './expenses.service';
 it('projeta despesas antigas e avulsas nas mesmas faturas mensais do ano', async () => {
   const base = {
     categoryId: 'moradia',
+    category: { color: '#8B5CF6' },
+    color: '#820AD1',
     value: new Prisma.Decimal('1.01'),
     status: 'PENDING',
     createdAt: new Date('2028-04-01'),
@@ -45,8 +47,11 @@ it('projeta despesas antigas e avulsas nas mesmas faturas mensais do ano', async
   }).compile();
   const months = await fixture.get(ExpensesService).listForYear('pessoa', 2028);
   expect(months[2]).toEqual([]);
-  expect(months[3]).toMatchObject([{ id: 'legada' }]);
-  expect(months[4]).toMatchObject([{ id: 'legada' }, { id: 'avulsa' }]);
+  expect(months[3]).toMatchObject([{ id: 'legada', color: '#8B5CF6' }]);
+  expect(months[4]).toMatchObject([
+    { id: 'legada', color: '#8B5CF6' },
+    { id: 'avulsa', color: '#8B5CF6' },
+  ]);
   expect(months[5]).toEqual([]);
   await fixture.close();
 });

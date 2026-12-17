@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node scripts/prepare-env.mjs && ng serve",
     "build": "node scripts/prepare-env.mjs && ng build",
+    "build:vercel": "node scripts/prepare-env.mjs --vercel && ng build",
     "start": "node scripts/serve.mjs",
     "test": "node scripts/prepare-env.mjs && ng test --watch=false",
     "test:e2e": "playwright test",

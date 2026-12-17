@@ -19,6 +19,28 @@ test('início abre a fatura e análises ordenam as despesas por valor', async ({
     .toHaveText(['Moradia', 'Alimentação']);
 });
 
+test('cor editada na categoria aparece na fatura e na legenda das análises', async ({ api, page }) => {
+  await api.signIn('/categories');
+  await page.getByRole('button', { name: 'Opções da categoria Alimentação' }).click();
+  await page.getByRole('menuitem', { name: 'Editar categoria' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar categoria' });
+  await expect(dialog.getByRole('button', { name: 'Roxo' })).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: 'Rosa' }).click();
+  await expect(dialog.getByRole('button', { name: 'Rosa' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('app-category-icon span')).toHaveCSS('--category-color', '#EC4899');
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Alimentação' }).locator('app-category-icon span'))
+    .toHaveCSS('--category-color', '#EC4899');
+  await page.goto(`/dashboard?year=${year}&month=${month}`);
+  await page.getByRole('button', { name: 'Saídas', exact: true }).click();
+  await expect(page.getByTestId('expense-item-expense').locator('app-category-icon span')).toHaveCSS('--category-color', '#EC4899');
+  await page.getByTestId('nav-link-analytics').click();
+  await page.getByRole('heading', { name: 'Despesas por categoria' }).scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('spending-category-list').getByRole('listitem').filter({ hasText: 'Alimentação' })
+    .locator('div:first-child > span[aria-hidden]').first()).toHaveCSS('background-color', 'rgb(236, 72, 153)');
+});
+
 test('cadastro, sessão e logout', async ({ api, page }) => {
   await page.goto('/');
   await expect(page.getByTestId('login-page')).toBeVisible();
@@ -73,13 +95,16 @@ test('categoria abre select sobre o dialog, fecha e edita pelo menu', async ({ a
   await select.click();
   await page.getByRole('option', { name: 'Entrada', exact: true }).click();
   await dialog.getByLabel('Nome', { exact: true }).fill('Freelance');
+  await dialog.getByRole('button', { name: 'Turquesa' }).click();
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toHaveCount(0);
+  expect(api.calls.find(call => call.method === 'POST' && call.url.pathname.endsWith('/categories'))?.body)
+    .toMatchObject({ name: 'Freelance', type: 'INCOME', color: '#14B8A6' });
   await page.getByRole('button', { name: 'Entradas', exact: true }).click();
   await page.getByRole('searchbox').fill('freel');
   await expect(page.getByText('Freelance', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Opções da categoria Freelance' }).click();
-  await page.getByRole('menuitem', { name: 'Editar nome' }).click();
+  await page.getByRole('menuitem', { name: 'Editar categoria' }).click();
   await page.getByRole('dialog').getByLabel('Nome', { exact: true }).fill('Projeto');
   await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
   await page.getByRole('searchbox').fill('');
@@ -131,6 +156,7 @@ test('despesa usa data, período final, edição e troca de status', async ({ ap
   await page.getByRole('button', { name: 'Saídas', exact: true }).click();
   await page.getByTestId('add-expense-btn').click();
   await expect(page.getByTestId('expense-status-select')).toHaveCount(0);
+  await expect(page.getByText('Cor da despesa', { exact: true })).toHaveCount(0);
   await page.getByTestId('expense-type-select').click();
   await page.getByRole('option', { name: 'Alimentação' }).click();
   await page.getByTestId('expense-value-input').fill('0,29');
@@ -153,6 +179,7 @@ test('despesa usa data, período final, edição e troca de status', async ({ ap
   const payload = api.calls.find(call => call.method === 'POST' && call.url.pathname.endsWith('/expenses'))?.body;
   expect(payload).toMatchObject({ value: 0.29, date, endYear: year + 7, endMonth: 12, month, year });
   expect(payload).not.toHaveProperty('status');
+  expect(payload).not.toHaveProperty('color');
   await page.getByTestId('expense-delete-new-expenses').click();
   await page.getByTestId('expense-edit-new-expenses').click();
   await expect(page.getByTestId('expense-status-select')).toBeVisible();

@@ -4,7 +4,6 @@ export interface MonetaryEntry {
   value: number;
   categoryId: string;
   status?: string;
-  color?: string;
 }
 
 export class SumValueStrategy {
@@ -54,6 +53,7 @@ export class GroupByTypeStrategy {
 export interface CategoryInfo {
   id: string;
   name: string;
+  color: string;
 }
 
 export class GroupByCategoryStrategy {
@@ -62,21 +62,21 @@ export class GroupByCategoryStrategy {
     categories: readonly CategoryInfo[],
     sorted = false,
   ) {
-    const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
-    const buckets = new Map<string, { value: bigint; color?: string }>();
+    const byId = new Map(categories.map((category) => [category.id, category]));
+    const buckets = new Map<string, bigint>();
     for (const item of items) {
-      const prior = buckets.get(item.categoryId);
-      buckets.set(item.categoryId, {
-        value: (prior?.value ?? 0n) + cents(item.value),
-        color: prior?.color || item.color,
-      });
+      const prior = buckets.get(item.categoryId) ?? 0n;
+      buckets.set(item.categoryId, prior + cents(item.value));
     }
-    const grouped = Array.from(buckets, ([categoryId, bucket]) => ({
-      categoryId,
-      categoryName: categoryNames.get(categoryId) ?? 'Outros',
-      value: bucket.value,
-      color: bucket.color || '#820AD1',
-    }));
+    const grouped = Array.from(buckets, ([categoryId, value]) => {
+      const category = byId.get(categoryId);
+      return {
+        categoryId,
+        categoryName: category?.name ?? 'Outros',
+        value,
+        color: category?.color ?? '#3B82F6',
+      };
+    });
     if (sorted)
       grouped.sort((a, b) =>
         a.value === b.value ? 0 : a.value > b.value ? -1 : 1,

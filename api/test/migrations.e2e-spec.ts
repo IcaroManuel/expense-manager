@@ -4,6 +4,40 @@ import { join } from 'node:path';
 
 jest.setTimeout(45_000);
 
+it('preenche a cor das categorias existentes e preserva as cores legadas das despesas', async () => {
+  const database = await isolatedDb(async (name, db) => {
+    if (name !== '20261216193000_add_category_color') return;
+    await db.exec(`
+      INSERT INTO users (id, email, name, "updatedAt")
+      VALUES ('legacy', 'legacy@example.test', 'Legado', now());
+      INSERT INTO categories (id, name, type, icon, "userId", "updatedAt") VALUES
+        ('food', 'Alimentação', 'EXPENSE', 'Apple', 'legacy', now()),
+        ('income', 'Salário', 'INCOME', 'DollarSign', 'legacy', now()),
+        ('unknown', 'Outros', 'EXPENSE', 'OutroÍcone', 'legacy', now());
+      INSERT INTO expenses (id, status, value, color, "userId", "categoryId", "updatedAt")
+      VALUES ('old-expense', 'PAID', 123.45, '#820AD1', 'legacy', 'food', now());
+    `);
+  });
+  try {
+    const categories = await database.db.query(
+      'SELECT id, color FROM categories ORDER BY id',
+    );
+    expect(categories.rows).toEqual([
+      { id: 'food', color: '#8B5CF6' },
+      { id: 'income', color: '#14B8A6' },
+      { id: 'unknown', color: '#3B82F6' },
+    ]);
+    const expenses = await database.db.query(
+      'SELECT value, color, status FROM expenses',
+    );
+    expect(expenses.rows).toEqual([
+      { value: '123.45', color: '#820AD1', status: 'PAID' },
+    ]);
+  } finally {
+    await database.close();
+  }
+});
+
 it('preserva o início original de uma recorrência ao migrar um banco legado', async () => {
   const database = await isolatedDb(async (name, db) => {
     if (name !== '20260709225959_backup_billing_recurrence_start') return;

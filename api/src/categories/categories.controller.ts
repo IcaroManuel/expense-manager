@@ -16,6 +16,13 @@ import { CategoriesService } from './categories.service';
 
 const categoryTypes = ['INCOME', 'EXPENSE'] as const;
 
+function optionalColor(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^#[\da-f]{6}$/i.test(value))
+    throw new BadRequestException('Informe uma cor hexadecimal válida.');
+  return value.toUpperCase();
+}
+
 @Controller('api/categories')
 @UseGuards(JwtAuthGuard)
 export class CategoriesController {
@@ -36,6 +43,7 @@ export class CategoriesController {
         payload.icon === undefined || payload.icon === ''
           ? undefined
           : text(payload.icon, 'um ícone', 80),
+      color: optionalColor(payload.color),
     });
   }
 
@@ -52,9 +60,12 @@ export class CategoriesController {
       payload.type === undefined
         ? undefined
         : choice(payload.type, 'Tipo de categoria', categoryTypes);
-    if (name === undefined && type === undefined)
-      throw new BadRequestException('Informe o nome ou o tipo da categoria.');
-    return this.categoriesService.update(user.id, id, { name, type });
+    const color = optionalColor(payload.color);
+    if (name === undefined && type === undefined && color === undefined)
+      throw new BadRequestException(
+        'Informe o nome, o tipo ou a cor da categoria.',
+      );
+    return this.categoriesService.update(user.id, id, { name, type, color });
   }
 
   @Delete(':id')

@@ -5,7 +5,7 @@ import { lucideX } from '@ng-icons/lucide';
 import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
 import { errorMessage } from '../../core/backend';
 import { Category, Expense, ExpenseStatus, Finance } from '../../core/finance';
-import { EXPENSE_COLOR_PALETTE, MONTHS_PT } from '../../core/labels';
+import { MONTHS_PT } from '../../core/labels';
 import { Launch, Launches } from '../../core/launches';
 import { centsFromInput, decimalFromCents } from '../../core/money';
 import { Notifications } from '../../core/notifications';
@@ -13,8 +13,6 @@ import { currentPeriod, inputDate } from '../../core/period';
 import { Dialog } from '../../ui/dialog';
 import { Select } from '../../ui/select';
 import { MonthSelector } from './month-selector';
-
-const DEFAULT_COLOR = EXPENSE_COLOR_PALETTE[0].value;
 
 export function sortExpenses(expenses: readonly Expense[]) {
   return [...expenses].sort((a, b) => {
@@ -43,7 +41,6 @@ export class Expenses implements OnInit {
   private readonly toast = inject(Notifications);
   protected readonly options = computed(() => this.catalog().categories.filter(item => item.type === 'EXPENSE').map(item => ({ value: item.id, label: item.name })));
   protected readonly statuses = [{ value: 'PENDING', label: 'Pendente' }, { value: 'PAID', label: 'Paga' }];
-  protected readonly colors = EXPENSE_COLOR_PALETTE;
   protected readonly monthNames = MONTHS_PT;
   protected readonly months = MONTHS_PT.map((label, index) => ({ value: String(index + 1), label }));
   protected readonly years = [
@@ -59,7 +56,7 @@ export class Expenses implements OnInit {
   private readonly forms = inject(FormBuilder).nonNullable;
   protected readonly form = this.forms.group({
     categoryId: '', value: '', status: this.forms.control<ExpenseStatus>('PENDING'),
-    color: this.forms.control<string>(DEFAULT_COLOR), date: '', endYear: '', endMonth: '',
+    date: '', endYear: '', endMonth: '',
   });
 
   ngOnInit() {
@@ -70,7 +67,7 @@ export class Expenses implements OnInit {
     this.customYear.set(Boolean(endYear && !this.years.some(year => year.value === endYear)));
     this.form.setValue({
       categoryId: item.categoryId, value: decimalFromCents(item.value).replace('.', ','), status: item.status,
-      color: item.color || DEFAULT_COLOR, date: inputDate(item.date),
+      date: inputDate(item.date),
       endYear, endMonth: item.endMonth ? String(item.endMonth) : '',
     });
   }
@@ -97,7 +94,7 @@ export class Expenses implements OnInit {
     if (this.hasEndDate() && (!form.endYear || !form.endMonth)) return this.toast.error('Selecione mês e ano de término.');
 
     const payload = {
-      categoryId: form.categoryId, value, color: form.color, date: form.date || null,
+      categoryId: form.categoryId, value, date: form.date || null,
       endYear: this.hasEndDate() ? Number(form.endYear) : null,
       endMonth: this.hasEndDate() ? Number(form.endMonth) : null,
     };

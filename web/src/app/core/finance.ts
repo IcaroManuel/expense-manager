@@ -9,13 +9,12 @@ export type CategoryType = 'INCOME' | 'EXPENSE';
 export type ExpenseStatus = 'PENDING' | 'PAID';
 export type Scope = 'month' | 'all';
 
-export interface Category { id: string; name: string; type: CategoryType; icon?: string }
+export interface Category { id: string; name: string; type: CategoryType; icon?: string; color?: string }
 interface Entry { id: string; categoryId: string; value: bigint; recurring?: boolean }
 export interface Billing extends Entry { description?: string | null }
 export interface Expense extends Entry {
   dueDateRequired?: boolean;
   status: ExpenseStatus;
-  color?: string;
   date?: string | null;
   endYear?: number | null;
   endMonth?: number | null;
@@ -77,7 +76,7 @@ function normalizeSummary(summary: WireSummary): Summary {
 
 export interface BillingInput { categoryId: string; description: string | null; value: bigint; recurring: boolean }
 export interface ExpenseInput {
-  categoryId: string; value: bigint; status: ExpenseStatus; color: string;
+  categoryId: string; value: bigint; status: ExpenseStatus;
   date: string | null; endYear: number | null; endMonth: number | null;
 }
 
@@ -86,8 +85,8 @@ export class Finance {
   private readonly backend = inject(Backend);
 
   categories() { return this.backend.get<Category[]>('/categories'); }
-  createCategory(input: Pick<Category, 'name' | 'type' | 'icon'>) { return this.backend.post<Category>('/categories', input); }
-  renameCategory(id: string, name: string) { return this.backend.patch<Category>('/categories/' + id, { name }); }
+  createCategory(input: Pick<Category, 'name' | 'type' | 'icon' | 'color'>) { return this.backend.post<Category>('/categories', input); }
+  updateCategory(id: string, input: Pick<Category, 'name' | 'color'>) { return this.backend.patch<Category>('/categories/' + id, input); }
   deleteCategory(id: string) { return this.backend.delete('/categories/' + id); }
 
   billings(period: Period) {

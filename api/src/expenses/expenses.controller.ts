@@ -40,15 +40,6 @@ function changes(payload: Record<string, unknown>): ExpenseUpdate {
   if (payload.status !== undefined)
     result.status = choice(payload.status, 'Status', statuses);
   if (payload.date !== undefined) result.date = calendarDate(payload.date);
-  if (payload.color !== undefined) {
-    if (
-      typeof payload.color !== 'string' ||
-      !/^#[\da-f]{6}$/i.test(payload.color)
-    ) {
-      throw new BadRequestException('Informe uma cor hexadecimal válida.');
-    }
-    result.color = payload.color;
-  }
   const end = endPeriod(payload);
   if (end !== undefined) result.end = end;
   return result;
@@ -82,7 +73,6 @@ export class ExpensesController {
       throw new BadRequestException('Informe a data de vencimento.');
     return this.expensesService.create(user.id, {
       date: fields.date,
-      color: fields.color,
       end: fields.end,
       categoryId: text(payload.categoryId, 'uma categoria'),
       value: amountInput(payload.value),

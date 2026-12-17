@@ -1,13 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "angular",
+  "buildCommand": "npm run build:vercel",
   "installCommand": "npm install --workspaces=false",
   "outputDirectory": "dist/browser",
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://expense-manager-mv8k.onrender.com/api/:path*" },
     { "source": "/", "destination": "/index.html" },
     { "source": "/(login|auth-callback|dashboard|inicio|categories|analytics|mais)", "destination": "/index.html" }
   ],
   "headers": [
+    { "source": "/api/:path*", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] },
     { "source": "/(ngsw.json|ngsw-worker.js|manifest.webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }

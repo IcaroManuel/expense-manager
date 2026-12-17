@@ -27,14 +27,14 @@
         <ul class="divide-y divide-border rounded-2xl bg-surface px-4">
           @for (cat of visible(); track cat.id) {
             <li class="app-row py-2">
-              <app-category-icon [name]="cat.icon" />
+              <app-category-icon [name]="cat.icon" [color]="cat.color" />
               <span class="min-w-0 flex-1 break-words font-medium">{{ cat.name }}</span>
               <button type="button" [attr.aria-label]="'Opções da categoria ' + cat.name" [cdkMenuTriggerFor]="actions" [cdkMenuPosition]="menuPositions" class="app-icon-btn">
                 <ng-icon name="lucideEllipsis" size="19" />
               </button>
               <ng-template #actions>
                 <div cdkMenu class="app-menu">
-                  <button type="button" cdkMenuItem (cdkMenuItemTriggered)="startEditing(cat)" class="app-menu-item"><ng-icon name="lucidePencil" size="15" /> Editar nome</button>
+                  <button type="button" cdkMenuItem (cdkMenuItemTriggered)="startEditing(cat)" class="app-menu-item"><ng-icon name="lucidePencil" size="15" /> Editar categoria</button>
                   <button type="button" cdkMenuItem (cdkMenuItemTriggered)="deleting.set(cat)" class="app-menu-item text-expense"><ng-icon name="lucideTrash2" size="15" /> Remover</button>
                 </div>
               </ng-template>
@@ -49,15 +49,16 @@
   }
 </div>
 
-<app-dialog [open]="editing() !== null" [busy]="savingName()" (dismissed)="editing.set(null)" title="Editar nome da categoria" description="Atualize o nome usado nos lançamentos.">
-  <form (submit)="$event.preventDefault(); saveName()" class="space-y-4">
+<app-dialog [open]="editing() !== null" [busy]="saving()" (dismissed)="editing.set(null)" title="Editar categoria" description="O nome e a cor são usados em todos os lançamentos desta categoria.">
+  <form [formGroup]="editForm" (ngSubmit)="save()" class="space-y-4">
     <div class="space-y-2">
       <label class="app-label" for="edit-category-name">Nome</label>
-      <input id="edit-category-name" class="app-input" [formControl]="rename" [readOnly]="savingName()" />
+      <input id="edit-category-name" class="app-input" formControlName="name" [readOnly]="saving()" />
     </div>
+    <app-category-color-picker [control]="editForm.controls.color" [icon]="editing()?.icon" [disabled]="saving()" />
     <div class="app-dialog-footer">
-      <button type="button" [disabled]="savingName()" (click)="editing.set(null)" class="app-cancel">Cancelar</button>
-      <button type="submit" [disabled]="savingName()" class="app-save">{{ savingName() ? 'Salvando...' : 'Salvar' }}</button>
+      <button type="button" [disabled]="saving()" (click)="editing.set(null)" class="app-cancel">Cancelar</button>
+      <button type="submit" [disabled]="saving()" class="app-save">{{ saving() ? 'Salvando...' : 'Salvar' }}</button>
     </div>
   </form>
 </app-dialog>

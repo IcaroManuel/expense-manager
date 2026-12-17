@@ -1,5 +1,5 @@
 <app-dialog [open]="true" [busy]="submitting()" (dismissed)="launches.close()" title="Nova categoria"
-  description="Escolha o nome, o tipo e o ícone da categoria.">
+  description="Escolha o nome, o tipo, o ícone e a cor da categoria.">
   <form [formGroup]="form" (ngSubmit)="create()" class="space-y-4">
     <div class="space-y-2">
       <label class="app-label" for="category-name">Nome</label>
@@ -22,6 +22,7 @@
         }
       </div>
     </div>
+    <app-category-color-picker [control]="form.controls.color" [icon]="form.controls.icon.value" [disabled]="submitting()" />
     <div class="app-dialog-footer">
       <button type="button" (click)="launches.close()" [disabled]="submitting()" class="app-cancel">Cancelar</button>
       <button type="submit" [disabled]="submitting()" class="app-save">{{ submitting() ? 'Salvando...' : 'Salvar' }}</button>

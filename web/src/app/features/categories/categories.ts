@@ -6,19 +6,21 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideArrowDownLeft, lucideArrowDownUp, lucideArrowUpRight, lucideEllipsis, lucidePencil, lucidePlus, lucideSearch, lucideTrash2 } from '@ng-icons/lucide';
 import { catchError, map, of, startWith, switchMap } from 'rxjs';
 import { errorMessage } from '../../core/backend';
+import { categoryColor } from '../../core/category-icons';
 import { Category, CategoryType, Finance } from '../../core/finance';
 import { Launches } from '../../core/launches';
 import { Notifications } from '../../core/notifications';
 import { CategoryIcon, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeader, SectionHeader, SegmentedControl } from '../../ui/design';
 import { Dialog } from '../../ui/dialog';
 import { menuEndPositions } from '../../ui/menu-position';
+import { CategoryColorPicker } from './category-color-picker';
 
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 const normalized = (value: string) => value.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 @Component({
   selector: 'app-categories',
-  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Dialog, NgIcon, ReactiveFormsModule, CategoryIcon, ConfirmationDialog,
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Dialog, NgIcon, ReactiveFormsModule, CategoryColorPicker, CategoryIcon, ConfirmationDialog,
     EmptyState, LoadingSkeleton, PageHeader, SectionHeader, SegmentedControl],
   providers: [provideIcons({ lucideArrowDownLeft, lucideArrowDownUp, lucideArrowUpRight, lucideEllipsis, lucidePencil, lucidePlus, lucideSearch, lucideTrash2 })],
   templateUrl: './categories.html',
@@ -35,9 +37,9 @@ export class Categories {
   protected readonly descending = signal(false);
   protected readonly editing = signal<Category | null>(null);
   protected readonly deleting = signal<Category | null>(null);
-  protected readonly savingName = signal(false);
+  protected readonly saving = signal(false);
   protected readonly removing = signal(false);
-  protected readonly rename = this.forms.control('');
+  protected readonly editForm = this.forms.group({ name: '', color: this.forms.control<string>(categoryColor()) });
   protected readonly types = [{ value: 'INCOME', label: 'Entradas' }, { value: 'EXPENSE', label: 'Saídas' }] as const;
   protected readonly state = toSignal(toObservable(this.launches.changed).pipe(
     switchMap(() => this.finance.categories().pipe(
@@ -64,26 +66,27 @@ export class Categories {
   protected select(type: CategoryType) { this.type.set(type); }
 
   protected startEditing(category: Category) {
-    this.rename.setValue(category.name);
+    this.editForm.reset({ name: category.name, color: category.color ?? categoryColor(category.icon) });
     this.editing.set(category);
   }
 
-  protected async saveName() {
+  protected async save() {
     const editing = this.editing();
-    if (!editing || this.savingName()) return;
-    const name = this.rename.value.trim();
+    if (!editing || this.saving()) return;
+    const { name: rawName, color } = this.editForm.getRawValue();
+    const name = rawName.trim();
     if (!name) return this.toast.error('Digite um nome para a categoria');
 
-    this.savingName.set(true);
+    this.saving.set(true);
     try {
-      await this.finance.renameCategory(editing.id, name);
+      await this.finance.updateCategory(editing.id, { name, color });
       this.editing.set(null);
-      this.toast.show('Nome da categoria atualizado');
+      this.toast.show('Categoria atualizada');
       this.reload();
     } catch (error) {
       this.toast.error(errorMessage(error, 'Erro ao atualizar categoria'));
     } finally {
-      this.savingName.set(false);
+      this.saving.set(false);
     }
   }
 

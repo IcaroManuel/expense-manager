@@ -24,11 +24,12 @@ export class CategoriesService {
       name,
       type,
       icon = 'Tag',
-    }: { name: string; type: CategoryType; icon?: string },
+      color,
+    }: { name: string; type: CategoryType; icon?: string; color?: string },
   ) {
     try {
       return await this.prisma.category.create({
-        data: { userId, name, type, icon },
+        data: { userId, name, type, icon, color },
       });
     } catch (error) {
       if (prismaError(error, 'P2002'))
@@ -40,7 +41,7 @@ export class CategoriesService {
   async update(
     userId: string,
     id: string,
-    fields: { name?: string; type?: CategoryType },
+    fields: { name?: string; type?: CategoryType; color?: string },
   ) {
     try {
       return await this.prisma.atomic(async (db) => {

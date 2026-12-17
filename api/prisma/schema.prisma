@@ -28,6 +28,7 @@ model Category {
   name      String
   type      CategoryType
   icon      String   @default("Tag")
+  color     String   @default("#3B82F6")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

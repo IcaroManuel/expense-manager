@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideInbox, lucideTag } from '@ng-icons/lucide';
-import { categoryIconAssets, categoryIcons } from '../core/category-icons';
+import { categoryColor, categoryIconAssets, categoryIcons } from '../core/category-icons';
 import { formatBRL } from '../core/money';
 import { Dialog } from './dialog';
 
@@ -77,19 +77,14 @@ export class FinancialSummaryCard {
   imports: [NgIcon],
   providers: [provideIcons({ ...categoryIconAssets, lucideTag })],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: '<span class="app-category-icon" [attr.data-tone]="tone()" [style.--category-color]="accent()" aria-hidden="true"><ng-icon [name]="icon()" size="19" /></span>',
+  template: '<span class="app-category-icon" [style.--category-color]="accent()" aria-hidden="true"><ng-icon [name]="icon()" size="19" /></span>',
 })
 export class CategoryIcon {
   readonly name = input<string | undefined>();
   readonly fallback = input('lucideTag');
   readonly color = input<string | undefined>();
-  readonly tone = input('');
   protected readonly icon = computed(() => categoryIcons[this.name() as keyof typeof categoryIcons]?.icon ?? this.fallback());
-  protected readonly accent = computed(() => {
-    if (this.color() || this.tone()) return this.color() || null;
-    const token = categoryIcons[this.name() as keyof typeof categoryIcons]?.accent;
-    return token ? 'var(--chart-' + token + ')' : null;
-  });
+  protected readonly accent = computed(() => this.color() || categoryColor(this.name()));
 }
 
 @Component({

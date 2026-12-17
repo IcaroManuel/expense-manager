@@ -14,7 +14,10 @@ import {
 import { EventHub } from '../common/patterns/event-hub';
 import { RecurrenceSkipRepository } from '../common/repositories/recurrence-skip.repository';
 import { PrismaService } from '../prisma/prisma.service';
-import { ExpenseRepository } from './expense.repository';
+import {
+  ExpenseRepository,
+  type ExpenseWithCategoryColor,
+} from './expense.repository';
 import {
   dueDateInPeriod,
   index,
@@ -38,7 +41,6 @@ export interface ExpenseUpdate {
   categoryId?: string;
   value?: string;
   status?: ExpenseStatus;
-  color?: string;
   date?: Date | null;
   end?: Period | null;
 }
@@ -58,13 +60,13 @@ export class ExpensesService {
     private readonly prisma: PrismaService,
   ) {}
 
-  private materialize(doc: Expense, period: Period) {
+  private materialize(doc: ExpenseWithCategoryColor, period: Period) {
     return {
       id: doc.id,
       categoryId: doc.categoryId,
       value: doc.value.toNumber(),
       status: doc.status,
-      color: doc.color,
+      color: doc.category.color,
       date: doc.date,
       dueDateRequired: requiresDueDate(doc),
       recurring: doc.recurring,
@@ -78,7 +80,7 @@ export class ExpensesService {
   }
 
   private project(
-    rows: Expense[],
+    rows: ExpenseWithCategoryColor[],
     period: Period,
     skipped?: ReadonlySet<string>,
   ) {
@@ -247,7 +249,6 @@ export class ExpensesService {
             categoryId: row.categoryId,
             status: row.status,
             value: row.value,
-            color: row.color,
             date: row.date,
             yearCreated: row.yearCreated,
             monthCreated: row.monthCreated,
@@ -368,7 +369,6 @@ export class ExpensesService {
           userId: row.userId,
           categoryId: fields.categoryId ?? row.categoryId,
           value: fields.value ?? row.value,
-          color: fields.color ?? row.color,
           status: 'PENDING',
           yearCreated: row.yearCreated,
           monthCreated: row.monthCreated,
