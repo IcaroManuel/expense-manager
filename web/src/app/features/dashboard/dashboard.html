@@ -70,7 +70,7 @@
               @let category = categories().get(entry.categoryId);
               <li class="py-2" [attr.data-testid]="'billing-item-' + entry.id">
                 <div class="app-row invoice-entry">
-                  <app-category-icon [name]="incomeIcon" [color]="category?.color" />
+                  <app-category-icon class="app-category-icon-vivid" [name]="incomeIcon" [color]="category?.color" />
                   <div class="min-w-0 flex-1">
                     <p class="break-words font-semibold">{{ category?.name || 'Entrada' }}</p>
                     <p class="break-words text-xs text-muted-foreground">{{ entry.recurring ? 'Recorrente' : 'Avulsa' }}{{ entry.description ? ' · ' + entry.description : '' }}</p>
@@ -100,7 +100,7 @@
               @let category = categories().get(entry.categoryId);
               <li class="py-2" [attr.data-testid]="'expense-item-' + entry.id">
                 <div class="app-row invoice-entry">
-                  <app-category-icon [name]="category?.icon" [color]="category?.color" />
+                  <app-category-icon class="app-category-icon-vivid" [name]="category?.icon" [color]="category?.color" />
                   <div class="min-w-0 flex-1">
                     <p class="break-words font-semibold">{{ category?.name || 'Despesa' }}</p>
                     <button class="inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg text-left text-xs hover:underline" type="button"

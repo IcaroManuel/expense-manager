@@ -32,24 +32,31 @@ test('cor e ícone editados na categoria aparecem na fatura', async ({ api, page
   await expect.poll(() => preview.innerHTML()).not.toBe(originalIcon);
   const updatedIcon = await preview.innerHTML();
   await expect(dialog.getByRole('button', { name: 'Roxo' })).toHaveAttribute('aria-pressed', 'true');
-  await dialog.getByRole('button', { name: 'Rosa' }).click();
-  await expect(dialog.getByRole('button', { name: 'Rosa' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(dialog.locator('app-category-icon span')).toHaveCSS('--category-color', '#EC4899');
+  await dialog.getByRole('button', { name: 'Vermelho' }).click();
+  await expect(dialog.getByRole('button', { name: 'Vermelho' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('app-category-icon span')).toHaveCSS('--category-color', '#EF4444');
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toHaveCount(0);
   expect(api.calls.find(call => call.method === 'PATCH' && call.url.pathname.endsWith('/categories/food'))?.body)
-    .toMatchObject({ icon: 'Utensils', color: '#EC4899' });
-  await expect(page.getByRole('listitem').filter({ hasText: 'Alimentação' }).locator('app-category-icon span'))
-    .toHaveCSS('--category-color', '#EC4899');
+    .toMatchObject({ icon: 'Utensils', color: '#EF4444' });
+  const categoryBadge = page.getByRole('listitem').filter({ hasText: 'Alimentação' }).locator('app-category-icon span');
+  await expect(categoryBadge).toHaveCSS('--category-color', '#EF4444');
+  await expect(categoryBadge).toHaveCSS('--category-icon-fill', '24%');
+  const badgeColors = await categoryBadge.evaluate(element => {
+    const { color, backgroundColor } = getComputedStyle(element);
+    return { color, backgroundColor };
+  });
   await page.goto(`/dashboard?year=${year}&month=${month}`);
   await page.getByRole('button', { name: 'Saídas', exact: true }).click();
   const expenseIcon = page.getByTestId('expense-item-expense').locator('app-category-icon');
-  await expect(expenseIcon.locator('span')).toHaveCSS('--category-color', '#EC4899');
+  await expect(expenseIcon.locator('span')).toHaveCSS('--category-color', '#EF4444');
+  await expect(expenseIcon.locator('span')).toHaveCSS('color', badgeColors.color);
+  await expect(expenseIcon.locator('span')).toHaveCSS('background-color', badgeColors.backgroundColor);
   expect(await expenseIcon.locator('svg').innerHTML()).toBe(updatedIcon);
   await page.getByTestId('nav-link-analytics').click();
   await page.getByRole('heading', { name: 'Despesas por categoria' }).scrollIntoViewIfNeeded();
   await expect(page.getByTestId('spending-category-list').getByRole('listitem').filter({ hasText: 'Alimentação' })
-    .locator('div:first-child > span[aria-hidden]').first()).toHaveCSS('background-color', 'rgb(236, 72, 153)');
+    .locator('div:first-child > span[aria-hidden]').first()).toHaveCSS('background-color', 'rgb(239, 68, 68)');
 });
 
 test('cadastro, sessão e logout', async ({ api, page }) => {
@@ -110,11 +117,12 @@ test('categoria abre select sobre o dialog, fecha e edita pelo menu', async ({ a
   await page.getByRole('option', { name: 'Entrada', exact: true }).click();
   await expect(gym).toHaveCount(0);
   await dialog.getByLabel('Nome', { exact: true }).fill('Freelance');
-  await dialog.getByRole('button', { name: 'Turquesa' }).click();
+  await dialog.getByRole('button', { name: 'Amarelo' }).click();
+  await expect(dialog.getByRole('button', { name: 'Amarelo' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toHaveCount(0);
   expect(api.calls.find(call => call.method === 'POST' && call.url.pathname.endsWith('/categories'))?.body)
-    .toMatchObject({ name: 'Freelance', type: 'INCOME', icon: 'DollarSign', color: '#14B8A6' });
+    .toMatchObject({ name: 'Freelance', type: 'INCOME', icon: 'DollarSign', color: '#EAB308' });
   await page.getByRole('button', { name: 'Entradas', exact: true }).click();
   await page.getByRole('searchbox').fill('freel');
   await expect(page.getByText('Freelance', { exact: true })).toBeVisible();

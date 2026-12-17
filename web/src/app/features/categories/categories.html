@@ -27,7 +27,7 @@
         <ul class="divide-y divide-border rounded-2xl bg-surface px-4">
           @for (cat of visible(); track cat.id) {
             <li class="app-row py-2">
-              <app-category-icon [name]="cat.type === 'INCOME' ? incomeIcon : cat.icon" [color]="cat.color" />
+              <app-category-icon class="app-category-icon-vivid" [name]="cat.type === 'INCOME' ? incomeIcon : cat.icon" [color]="cat.color" />
               <span class="min-w-0 flex-1 break-words font-medium">{{ cat.name }}</span>
               <button type="button" [attr.aria-label]="'Opções da categoria ' + cat.name" [cdkMenuTriggerFor]="actions" [cdkMenuPosition]="menuPositions" class="app-icon-btn">
                 <ng-icon name="lucideEllipsis" size="19" />

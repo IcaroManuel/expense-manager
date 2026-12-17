@@ -13,7 +13,7 @@ import { CategoryIcon } from '../../ui/design';
   template: `
     <fieldset class="min-w-0 space-y-2" [disabled]="disabled()">
       <legend class="app-label">Cor da categoria</legend>
-      <div class="grid grid-cols-4 gap-2 sm:grid-cols-7">
+      <div class="grid grid-cols-5 gap-1 sm:gap-2">
         @for (color of colors; track color.value) {
           @let selected = control().value === color.value;
           <button type="button" class="flex min-h-11 items-center justify-center rounded-xl border border-border disabled:opacity-60"
